@@ -16,11 +16,11 @@ It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoi
 
 ## Download
 
-From [Releases](https://github.com/wishworldbetter/ytb-music/releases):
+From [Releases](https://github.com/shaun17/ytb-music/releases):
 
 - **macOS 13+** (Apple silicon and Intel in one): the `.dmg`, signed with a Developer ID and notarized by Apple
-- **Windows** (x64, ARM64): the installer is not code-signed, so SmartScreen may warn; choose "Run anyway"
-- **Linux** (x64, ARM64): the `.deb` or the `.tar.gz`
+
+Only the macOS app is released here. For Windows and Linux, [build it](#building) or get it from upstream, [wishworldbetter/ytb-music](https://github.com/wishworldbetter/ytb-music/releases).
 
 ## Features
 
@@ -55,8 +55,8 @@ The app makes the screenshots itself: run with `NM_SHOTS=<dir> NM_SCENE=readme`,
 ## Releasing
 
 1. Bump `version` in `mygo.json` and `CHANGELOG.md`, commit, and push its tag (such as `v0.2.0`)
-2. GitHub Actions builds the Windows (installers) and Linux (.deb, tar.gz) apps on Ubuntu into a draft release
-3. On a Mac, `scripts/release-mac.sh -upload` builds the universal app (Apple silicon and Intel), signs it with the Developer ID, has Apple notarize it through `asc`, staples the ticket, and adds it to the same draft
+2. On a Mac, `NOTARY_KEYCHAIN_PROFILE=<profile> scripts/release-mac.sh -upload` builds the universal app (Apple silicon and Intel), signs it with the Developer ID, has Apple notarize it through `notarytool`, staples the ticket, and adds it to a draft release with its SHA-256
+3. Where the repository has GitHub Actions on, pushing the tag also builds the Windows (installers) and Linux (.deb, tar.gz) apps into the same draft
 4. Review the draft and publish it
 
 ## How it works
