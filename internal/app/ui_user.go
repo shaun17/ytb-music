@@ -46,8 +46,9 @@ func (a *app) loadUser(id string) {
 		return
 	}
 	d.loading, d.err = 2, ""
+	getUser, getLists := userDetail, userPlaylists
 	go func() {
-		u, err := userDetail(id)
+		u, err := getUser(id)
 		a.post(func() {
 			d.loading--
 			if err != nil {
@@ -58,7 +59,7 @@ func (a *app) loadUser(id string) {
 		})
 	}()
 	go func() {
-		made, _, err := userPlaylists(id)
+		made, _, err := getLists(id)
 		a.post(func() {
 			d.loading--
 			if err == nil {
@@ -77,8 +78,9 @@ func (a *app) loadSubscriptions(d *userData) {
 		return
 	}
 	d.subsLoading = 2
+	getArtists, getPodcasts := followedArtists, subscribedPodcasts
 	go func() {
-		ars, err := followedArtists()
+		ars, err := getArtists()
 		a.post(func() {
 			d.subsLoading--
 			if err == nil {
@@ -87,7 +89,7 @@ func (a *app) loadSubscriptions(d *userData) {
 		})
 	}()
 	go func() {
-		pods, err := subscribedPodcasts()
+		pods, err := getPodcasts()
 		a.post(func() {
 			d.subsLoading--
 			if err == nil {

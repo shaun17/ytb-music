@@ -247,7 +247,7 @@ func (a *app) foundPlaylistCard(c *ui.Context, pl *ytm.Playlist) {
 	if pl.Creator.Nickname != "" && pl.TrackCount > 0 {
 		sub += " · " + pl.Creator.Nickname
 	}
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(pl.ID, true) }) {
+	if a.coverCard(c, pl.ID, pl.Name, pl.Cover(), pl.PlayCount, sub, func() { a.loadPlaylist(pl.ID, true) }) {
 		a.open(route{page: pagePlaylist, id: pl.ID})
 	}
 }

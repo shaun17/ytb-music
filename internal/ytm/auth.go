@@ -42,6 +42,9 @@ func SetCookies(header string) bool {
 	auth.mu.Lock()
 	defer auth.mu.Unlock()
 	if sapisid == "" {
+		if auth.header != "" {
+			clearHomeCaches()
+		}
 		auth.header, auth.sapisid, auth.sapisid1p, auth.sapisid3p = "", "", "", ""
 		return false
 	}
@@ -49,7 +52,8 @@ func SetCookies(header string) bool {
 	auth.header = header
 	auth.sapisid, auth.sapisid1p, auth.sapisid3p = sapisid, jar["__Secure-1PAPISID"], jar["__Secure-3PAPISID"]
 	if changed {
-		go clearCaches()
+		clearHomeCaches()
+		go clearOtherCaches()
 	}
 	return true
 }
@@ -157,7 +161,8 @@ func ClearSession() {
 	auth.mu.Lock()
 	auth.header, auth.sapisid, auth.sapisid1p, auth.sapisid3p = "", "", "", ""
 	auth.mu.Unlock()
-	go clearCaches()
+	clearHomeCaches()
+	go clearOtherCaches()
 }
 
 // Logout signs out: requests go anonymous. The app clears the web view's

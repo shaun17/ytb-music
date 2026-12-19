@@ -75,6 +75,10 @@ func (a *app) restoreSession() {
 		return
 	}
 	a.restored = true
+	// A slow account check can finish after the listener picked music.
+	if a.pl.Current() != nil || a.waitingFor(a.startingPl) {
+		return
+	}
 	path, err := sessionPath()
 	if err != nil {
 		return

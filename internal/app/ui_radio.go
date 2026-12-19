@@ -136,11 +136,12 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 		a.nowPlaying = true
 		return
 	}
-	a.radioStarting = name
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
 	go func() {
 		tracks, next, err := ytm.Radio(seed.ID, "")
 		a.post(func() {
-			if a.radioStarting != name {
+			if a.pl.Selection() != gen {
 				return
 			}
 			a.radioStarting = ""
@@ -172,10 +173,11 @@ func (a *app) playFM() {
 		}
 		return
 	}
-	a.radioStarting = name
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
 	feed := a.radioFeed(name)
 	feed(func(tracks []ytm.Track) {
-		if a.radioStarting != name {
+		if a.pl.Selection() != gen {
 			return
 		}
 		a.radioStarting = ""
@@ -236,7 +238,8 @@ func (a *app) startHeartMode() {
 		seed, fromPlaying = &s, true
 	}
 	liked := a.playlists[pid]
-	a.radioStarting = heartRadio
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, heartRadio, ""
 	go func() {
 		if seed == nil {
 			if liked == nil {
@@ -254,7 +257,7 @@ func (a *app) startHeartMode() {
 			more, err = ytm.HeartMode(seed.ID, seed.ID, pid)
 		}
 		a.post(func() {
-			if a.radioStarting != heartRadio {
+			if a.pl.Selection() != gen {
 				return
 			}
 			a.radioStarting = ""
@@ -351,7 +354,7 @@ func (a *app) fmCard(c *ui.Context) {
 					ui.Text(c, "根据你的口味，一首接一首，不停推荐").FontSize(13.5).TextColor(white.Alpha(0.75))
 					ui.Row(c).Margin(18, 0, 0, 0).Children(func() {
 						label := "开始收听"
-						if a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:") {
+						if a.selection == a.pl.Selection() && strings.HasPrefix(a.radioStarting, "fm:") {
 							label = "正在调频…"
 						}
 						if pillButton(c.Key("start"), iconPlay, label, white, ui.Hex("#1d1d1f")).Clicked() {
@@ -456,7 +459,7 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 			label = "登录后开启"
 		case on:
 			label = "正在播放"
-		case a.radioStarting == heartRadio:
+		case a.selection == a.pl.Selection() && a.radioStarting == heartRadio:
 			label = "正在开启…"
 		}
 		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {

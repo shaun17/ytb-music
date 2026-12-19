@@ -17,6 +17,10 @@ import (
 // trip before the first request.
 
 type homeCache struct {
+	Version  int            `json:"version"`
+	Account  string         `json:"account,omitempty"`
+	Discover []ytm.Playlist `json:"discover,omitempty"`
+	Moods    []ytm.Playlist `json:"moods,omitempty"`
 	At       time.Time      `json:"at"`
 	SignedIn bool           `json:"signedIn"`
 	Featured []ytm.Playlist `json:"featured"`
@@ -62,20 +66,51 @@ func (a *app) loadHomeCache(signedIn bool) {
 		return
 	}
 	ytm.SetVisitorData(hc.Visitor, hc.VisitorAt)
-	if time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
+	if hc.Version != 2 || time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
 		return
 	}
-	a.featured, a.daily = hc.Featured, hc.Daily
-	a.charts = make([]ytm.Playlist, len(hc.Charts))
-	for i, c := range hc.Charts {
-		a.charts[i] = c.Playlist
-		a.charts[i].Preview = c.Preview
+	if signedIn {
+		// Do not show the last listener's recommendations until the
+		// account request confirms who owns the current session.
+		a.cachedHome = &hc
+		return
+	}
+	a.restoreHome(&hc)
+}
+
+func (a *app) restoreHome(hc *homeCache) {
+	if hc.SignedIn && (a.profile == nil || hc.Account == "" || hc.Account != a.profile.UserID) {
+		return
+	}
+	if len(a.featured) == 0 {
+		a.featured = hc.Featured
+	}
+	if len(a.daily) == 0 {
+		a.daily = hc.Daily
+	}
+	if len(a.discover) == 0 {
+		a.discover = hc.Discover
+	}
+	if len(a.moods) == 0 {
+		a.moods = hc.Moods
+	}
+	if len(a.charts) == 0 {
+		for _, c := range hc.Charts {
+			c.Playlist.Preview = c.Preview
+			a.charts = append(a.charts, c.Playlist)
+		}
 	}
 }
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Daily: a.daily}
+	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Daily: a.daily, Discover: a.discover, Moods: a.moods}
+	if hc.SignedIn {
+		if a.profile == nil || a.profile.UserID == "" {
+			return
+		}
+		hc.Account = a.profile.UserID
+	}
 	hc.Visitor, hc.VisitorAt = ytm.VisitorData()
 	hc.Charts = make([]cachedChart, len(a.charts))
 	for i, c := range a.charts {

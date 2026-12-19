@@ -126,9 +126,12 @@ func TestSearchPlaylists(t *testing.T) {
 	}
 	a.playlists["42"] = &ytm.Playlist{ID: "42", Name: "迷途人偶"} // so its page loads nothing
 	tt.Frame()
-	if err := tt.Click("迷途人偶"); err != nil {
-		t.Fatal(err)
+	// Its name, under the cover, whose middle plays it.
+	card, ok := tt.Find("迷途人偶")
+	if !ok {
+		t.Fatal("no card")
 	}
+	tt.ClickAt(card.X+20, card.Y+card.H-8)
 	tt.Frame()
 	if a.route != (route{page: pagePlaylist, id: "42"}) {
 		t.Errorf("clicked through to %+v", a.route)
@@ -369,9 +372,9 @@ func TestPodcastCard(t *testing.T) {
 	if !ok {
 		t.Fatal("no card")
 	}
-	// The button shows under the pointer, in the corner of the square
-	// cover.
-	x, y := r.X+r.W-29, r.Y+r.W-29
+	// The button shows under the pointer, in the middle of the square
+	// cover's frost.
+	x, y := r.X+r.W/2, r.Y+r.W/2
 	tt.Move(x, y)
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -380,7 +383,8 @@ func TestPodcastCard(t *testing.T) {
 	if cur := a.pl.Current(); cur == nil || cur.ProgramID != "40" || a.route.page != pagePodcasts {
 		t.Fatalf("playing %+v on %+v", cur, a.route)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.W/2)
+	// The frost around the button opens the podcast.
+	tt.ClickAt(r.X+12, r.Y+r.W-12)
 	tt.Frame()
 	if a.route != (route{page: pagePodcast, id: "5"}) {
 		t.Fatalf("opened %+v", a.route)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/player"
@@ -33,134 +34,23 @@ func (a *app) section(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
 }
 
-func (a *app) homePage(c *ui.Context) {
-	empty := len(a.featured) == 0 && len(a.charts) == 0 && len(a.daily) == 0
-	if empty && !a.homeLoading {
-		a.centered(c, a.homeErr, a.loadHome)
-		return
-	}
-	now := c.Now()
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("home")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		hello := greeting(now)
-		if a.profile != nil {
-			hello += "，" + a.profile.Nickname
-		}
-		a.heading(c, hello, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now)))
-		if empty {
-			a.homeSkeleton(c, a.pageShimmer(c))
-			return
-		}
-		// Each part shows as soon as it has come, the others as bones
-		// while they load.
-		var s shimmer
-		bones := func() shimmer {
-			if s == (shimmer{}) {
-				s = a.pageShimmer(c)
-			}
-			return s
-		}
-		cards := a.columns(c, 168)
-		if len(a.daily) > 0 {
-			a.dailyCard(c, now)
-		} else if a.homeLoading {
-			bones().bone(c.Key("daily"), dailyRadius).Height(dailyHeight)
-		}
-
-		if len(a.recPlaylists) > 0 {
-			a.section(c, "今日为你推荐")
-			ui.Grid(c).Columns(cards).GapX(20).GapY(28).Children(func() {
-				for i := range a.recPlaylists[:min(len(a.recPlaylists), cards*2)] {
-					a.playlistCard(c.Key(a.recPlaylists[i].ID), &a.recPlaylists[i])
-				}
-			})
-		}
-
-		if len(a.charts) > 0 || a.homeLoading {
-			a.section(c, "排行榜")
-		}
-		if len(a.charts) > 0 {
-			official := a.charts[:min(4, len(a.charts))]
-			cols := min(4, max(2, a.columns(c, 260)))
-			ui.Grid(c).Columns(cols).Gap(20).Children(func() {
-				for i := range official {
-					a.chartCard(c.Key(official[i].ID), &official[i])
-				}
-			})
-		} else if a.homeLoading {
-			a.chartCardsSkeleton(c, bones())
-		}
-
-		if len(a.featured) > 0 || a.homeLoading {
-			a.section(c, "精选歌单")
-		}
-		if len(a.featured) > 0 {
-			ui.Grid(c).Columns(cards).GapX(20).GapY(28).Children(func() {
-				for i := range a.featured {
-					a.playlistCard(c.Key(a.featured[i].ID), &a.featured[i])
-				}
-			})
-		} else if a.homeLoading {
-			a.playlistCardsSkeleton(c.Key("featured"), bones(), cards*2, 168, false)
-		}
-	})
-}
-
 func weekday(t time.Time) string {
 	return [...]string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}[t.Weekday()]
 }
 
-func (a *app) chartsPage(c *ui.Context) {
-	loading := len(a.charts) == 0
-	if loading && !a.homeLoading {
-		a.centered(c, a.homeErr, a.loadHome)
-		return
-	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key("charts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, "排行榜", "YouTube Music 榜单")
-		if loading {
-			s := a.pageShimmer(c)
-			a.chartCardsSkeleton(c, s)
-			a.section(c, "全部榜单")
-			a.playlistCardsSkeleton(c, s, a.columns(c, 150)*2, 150, true)
-			return
-		}
-		official := a.charts[:min(4, len(a.charts))]
-		cols := min(4, max(2, a.columns(c, 260)))
-		ui.Grid(c).Columns(cols).Gap(20).Children(func() {
-			for i := range official {
-				a.chartCard(c.Key(official[i].ID), &official[i])
-			}
-		})
-		if len(a.charts) > 4 {
-			a.section(c, "全部榜单")
-			rest := a.charts[4:]
-			ui.Grid(c).Columns(a.columns(c, 150)).GapX(20).GapY(28).Children(func() {
-				for i := range rest {
-					a.playlistCard(c.Key(rest[i].ID), &rest[i])
-				}
-			})
-		}
-	})
-}
-
 // playlistCard is a square cover with the playlist's name below: it lifts
-// under the pointer, where a play button shows on it.
+// under the pointer, and frosts over with a play button (coverPlay).
 func (a *app) playlistCard(c *ui.Context, pl *ytm.Playlist) {
-	if a.coverCard(c, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(pl.ID, true) }) {
+	if a.coverCard(c, pl.ID, pl.Name, pl.Cover(), pl.PlayCount, pl.UpdateFreq, func() { a.loadPlaylist(pl.ID, true) }) {
 		a.open(route{page: pagePlaylist, id: pl.ID})
 	}
 }
 
 // coverCard is a playlist's card, or a podcast's: its cover, with how many
 // times it was played on it, over its name and a line under that. The
-// button on the cover calls play; it reports whether the rest was clicked.
-func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, sub string, play func()) bool {
+// button in the cover's frost calls play; it reports whether the rest was
+// clicked.
+func (a *app) coverCard(c *ui.Context, id, name, cover string, playCount float64, sub string, play func()) bool {
 	p := a.pal
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
@@ -178,14 +68,15 @@ func (a *app) coverCard(c *ui.Context, name, cover string, playCount float64, su
 		art.AnimatePose(lift, ui.Snappy)
 		art.Children(func() {
 			a.coverFill(c, cover, 400, 10)
+			a.coverPlay(c, id, name, 10, 52, hovered, play)
 			if playCount > 0 {
-				ui.Row(c).Absolute().Top(8).Right(8).Padding(2, 7).Radius(999).Gap(3).AlignItems(ui.Center).
+				// Over the frost, which would smudge it.
+				ui.Row(c).Absolute().Top(8).Right(8).Padding(2, 7).Radius(999).Gap(3).AlignItems(ui.Center).PassThrough().
 					Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
 					ui.Icon(c, iconHeadset).Size(10, 10)
 					ui.Text(c, plays(playCount)).FontSize(10.5).FontWeight(600)
 				})
 			}
-			a.coverPlayButton(c, hovered, play)
 		})
 		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
 		if sub != "" {
@@ -208,24 +99,103 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
 	box.Children(func() { artImage(c, bmp, radius, in) })
 }
 
-// coverPlayButton plays a playlist or a podcast from its card, without
-// opening it.
-func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
-	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label("播放").FocusRing(false).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
-	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
-	if shown || b.Hovered() {
-		pose = ui.Pose{Scale: 1}
-		if b.Hovered() {
-			pose.Scale = 1.08
-		}
+// coverPlay frosts a playlist's cover, or a podcast's, under the pointer,
+// and while it plays, the cover showing through, with a button in the
+// middle that plays it without opening it: the rest of the frost lets
+// clicks through to the card. The button's glyph is glyph DIPs, and the
+// frost as round as a cover of radius DIPs.
+func (a *app) coverPlay(c *ui.Context, id, name string, radius, glyph float32, shown bool, play func()) {
+	active := id != "" && a.pl.PlaylistID() == id && a.pl.Current() != nil && a.pl.Err() == ""
+	loading := a.waitingFor(id) || active && a.pl.Loading() && a.pl.Playing()
+	playing := active && a.pl.Playing()
+	label := "播放"
+	switch {
+	case loading:
+		label = "正在加载"
+	case playing:
+		label = "暂停"
+	case active:
+		label = "继续播放"
 	}
-	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
-	if b.Clicked() {
+	veil := ui.Box(c.Key("veil")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).PassThrough().Center()
+	if c.Preferences().ReduceTransparency {
+		veil.Background(ui.RGBA(0, 0, 0, 0.45))
+	} else {
+		// A light frost, the cover still showing through, darkened a
+		// little for the white to read.
+		veil.Material(glass.Blur{Radius: 4}).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, ui.RGBA(0, 0, 0, 0.12), radius)
+		})
+	}
+	// The veil shows with its button, which is inside it and so built in
+	// it: its pose follows once the button says whether it has the focus.
+	on, clicked := shown || active || loading, false
+	veil.Children(func() {
+		// The glyph alone, with a little room around it to take the
+		// pointer: past that, the frost opens the card, as nothing shows
+		// where the button ends.
+		b := ui.ButtonBase(c.Key("play")).Size(glyph*1.25, glyph*1.25).Center().
+			TextColor(white).Label(label + " " + name)
+		on = on || b.Focused()
+		pose := ui.Pose{Scale: 0.82}
+		if on {
+			pose.Scale = 1
+			switch {
+			case b.Pressed():
+				pose.Scale = 0.9
+			case b.Hovered():
+				pose.Scale = 1.08
+			}
+		}
+		b.AnimatePose(pose, ui.Snappy)
+		still := c.Preferences().ReduceMotion
+		b.Children(func() {
+			switch {
+			case loading:
+				ui.Spinner(c).Size(glyph*0.7, glyph*0.7).TextColor(white)
+			case playing && !b.Hovered() && !still && a.pl.Ready():
+				ui.Box(c).Size(glyph*1.05, glyph*0.9).Draw(func(p *ui.Painter, r ui.Rect) {
+					lv, live := a.pl.Levels()
+					a.cardBars.step(p.Now(), lv, live)
+					minH := r.W * 0.1
+					eachBar(r, &a.cardBars, 4, minH, func(bar ui.Rect) {
+						p.Shadow(bar, bar.W/2, 0, 1, 6, 0, glyphShade)
+						p.Fill(bar, white, bar.W/2)
+					})
+					if live || a.cardBars.group(0, player.Bands) > 0.01 {
+						p.AnimationFrameRate(dailyRate)
+					}
+				})
+			case playing:
+				veilIcon(c, iconPause, glyph, 0)
+			default:
+				// The triangle's middle is left of its box's.
+				veilIcon(c, iconPlay, glyph, glyph/12)
+			}
+		})
+		clicked = b.Clicked()
+	})
+	fade := float32(1)
+	if on {
+		fade = 0
+	}
+	veil.AnimatePose(ui.Pose{Fade: fade}, ui.Smooth)
+	if clicked && !loading {
 		play()
 	}
+}
+
+// glyphShade is the shadow under what shows white over a cover, for it to
+// stand out on a light one.
+var glyphShade = ui.RGBA(0, 0, 0, 0.32)
+
+// veilIcon is icon, size DIPs and white, moved right by nudge, over its
+// own shadow.
+func veilIcon(c *ui.Context, icon *ui.SVG, size, nudge float32) {
+	ui.Box(c).Size(size, size).Margin(0, 0, 0, nudge).Children(func() {
+		ui.Icon(c, icon).Absolute().Top(1).Left(0).Size(size, size).TextColor(glyphShade).Blur(size / 12)
+		ui.Icon(c, icon).Absolute().Top(0).Left(0).Size(size, size)
+	})
 }
 
 // chartCard shows a chart with its top three songs beside its cover.
@@ -241,6 +211,7 @@ func (a *app) chartCard(c *ui.Context, pl *ytm.Playlist) {
 	card.Children(func() {
 		ui.Box(c).Size(84, 84).Radius(9).Shadow(0, 3, 10, -2, p.cardShade).Children(func() {
 			a.coverFill(c, pl.Cover(), 200, 9)
+			a.coverPlay(c, pl.ID, pl.Name, 9, 30, hovered, func() { a.loadPlaylist(pl.ID, true) })
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Baseline).Children(func() {
@@ -315,13 +286,13 @@ func (a *app) playlistHeader(c *ui.Context, pl *ytm.Playlist) {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+					a.startPlaylist(pl.ID, pl)
 				}
 				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
-					a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+					a.startPlaylist(pl.ID, pl)
 				}
 				if a.savable(pl) {
 					icon, label := iconPlus, "收藏"
@@ -352,7 +323,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *ytm.Playlist) {
 					}
 				default:
 					label := "心动模式"
-					if a.radioStarting == heartRadio {
+					if a.selection == a.pl.Selection() && a.radioStarting == heartRadio {
 						label = "正在开启…"
 					}
 					if pillButton(c.Key("heart"), iconHeartFill, label, p.hover.Over(p.bg), p.text).Clicked() {
@@ -470,7 +441,7 @@ func (a *app) trackRows(c *ui.Context, tracks []ytm.Track, covers bool, header f
 			ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(44).TextAlign(ui.End)
 		})
 		if row.Clicked() && tr.Playable() {
-			a.pl.PlayQueue(tracks, i)
+			a.pl.PlayPlaylist(pid, tracks, i)
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }

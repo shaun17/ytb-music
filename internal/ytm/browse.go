@@ -196,78 +196,76 @@ func playable(ts []Track) []Track {
 // top 3 (name, artist) and UpdateFreq saying how often it changes when
 // YouTube says.
 func Charts() ([]Playlist, error) {
-	charts, err := previewCache.get(Language+"/"+Region, chartsWithPreviews)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Playlist, len(charts))
-	for i, c := range charts {
-		out[i] = c
-		out[i].Preview = append([]ChartLine(nil), c.Preview...)
-	}
-	return out, nil
-}
-
-var previewCache = newCache[[]Playlist](30*time.Minute, 4)
-
-// chartsWithPreviews returns the charts, each with its top 3, fetched at
-// once.
-func chartsWithPreviews() ([]Playlist, error) {
 	charts, err := chartList()
 	if err != nil {
 		return nil, err
 	}
-	charts = append([]Playlist(nil), charts...)
+	return withPreviews(charts, len(charts)), nil
+}
+
+var previewCache = newCache[Playlist](30*time.Minute, 40)
+
+// Share previews between the home page and each region. The remaining
+// charts on the region page use square covers and need no track requests.
+func withPreviews(charts []Playlist, count int) []Playlist {
+	out := append([]Playlist(nil), charts...)
 	var wg sync.WaitGroup
-	// All at once, about a dozen: in waves, each waits for the last.
-	sem := make(chan struct{}, 16)
-	for i := range charts {
-		wg.Add(1)
-		go func(c *Playlist) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			p, _, err := playlistPage(c.ID)
+	for i := range min(count, len(out)) {
+		wg.Go(func() {
+			c := &out[i]
+			v, err := previewCache.get(c.ID, func() (Playlist, error) {
+				p, _, err := playlistPage(c.ID)
+				if err != nil {
+					return Playlist{}, err
+				}
+				v := Playlist{Description: p.Description, TrackCount: p.TrackCount, CoverURL: p.CoverURL}
+				for _, t := range p.Tracks[:min(3, len(p.Tracks))] {
+					v.Preview = append(v.Preview, ChartLine{First: t.Name, Second: t.ArtistNames()})
+				}
+				return v, nil
+			})
 			if err != nil {
 				return
 			}
 			if c.Description == "" {
-				c.Description = p.Description
+				c.Description = v.Description
 			}
-			c.TrackCount = p.TrackCount
 			if c.CoverURL == "" {
-				c.CoverURL = p.CoverURL
+				c.CoverURL = v.CoverURL
 			}
-			for _, t := range p.Tracks {
-				if len(c.Preview) == 3 {
-					break
-				}
-				c.Preview = append(c.Preview, ChartLine{First: t.Name, Second: t.ArtistNames()})
-			}
-		}(&charts[i])
+			c.TrackCount = v.TrackCount
+			c.Preview = append([]ChartLine(nil), v.Preview...)
+		})
 	}
 	wg.Wait()
-	return charts, nil
+	return out
 }
 
-var chartCache = newCache[[]Playlist](30*time.Minute, 4)
+var chartCache = newCache[[]Playlist](30*time.Minute, 12)
 
-// chartList returns the charts of the charts page, without their previews.
 func chartList() ([]Playlist, error) {
-	return chartCache.get(Language+"/"+Region, func() ([]Playlist, error) {
-		resp, err := call("browse", map[string]any{
+	return chartListFor(Language, Region, true)
+}
+
+func chartListFor(language, region string, fallback bool) ([]Playlist, error) {
+	key := language + "/" + region
+	if fallback {
+		key += "/default"
+	}
+	return chartCache.get(key, func() ([]Playlist, error) {
+		resp, err := callLocalized("browse", map[string]any{
 			"browseId": "FEmusic_charts",
-			"formData": map[string]any{"selectedValues": []string{Region}},
-		})
-		if err != nil {
+			"formData": map[string]any{"selectedValues": []string{region}},
+		}, language)
+		// Only the default feed can fall back to an unspecified country.
+		if err != nil && fallback {
 			resp, err = browse("FEmusic_charts", "")
 		}
 		if err != nil {
 			return nil, err
 		}
 		charts := chartsOf(resp, func(string) bool { return true })
-		if len(charts) == 0 {
-			// The charts YouTube Charts makes, as the explore page shows them.
+		if len(charts) == 0 && fallback {
 			if resp, err := browse("FEmusic_explore", ""); err == nil {
 				charts = chartsOf(resp, func(id string) bool { return strings.HasPrefix(id, "PL4fGSI1pDJn") })
 			}

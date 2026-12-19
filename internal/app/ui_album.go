@@ -30,8 +30,9 @@ func (a *app) loadAlbum(id string) {
 		return
 	}
 	d.loading, d.err = true, ""
+	fetch := albumDetail
 	go func() {
-		al, err := albumDetail(id)
+		al, err := fetch(id)
 		a.post(func() {
 			d.loading = false
 			if err != nil {

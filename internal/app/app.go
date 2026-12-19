@@ -21,6 +21,7 @@ const (
 	pageHome pageKind = iota
 	pageDaily
 	pageCharts
+	pageShelf
 	pagePlaylist
 	pageSearch
 	pageFM
@@ -54,32 +55,39 @@ type app struct {
 	history []route
 	forward []route // the pages gone back from, the last first to go to
 
-	profile      *ytm.Profile
-	mine, saved  []ytm.Playlist  // the listener's playlists: made, and saved
-	savingPl     map[string]bool // the playlists whose saving or its end is on its way
-	recPlaylists []ytm.Playlist  // the day's playlists picked for the listener
-	login        loginState
-	accountOpen  bool            // the dropdown of the account row shows
-	naming       nameDialog      // the name of a playlist asked for
-	deleting     deleteDialog    // whether to delete a playlist, asked
-	liked        map[string]bool // the songs the listener likes
-	toast        string          // a message to show once
-	picked       pickedUp        // the song a login picked up, waiting to play
+	profile     *ytm.Profile
+	mine, saved []ytm.Playlist  // the listener's playlists: made, and saved
+	savingPl    map[string]bool // the playlists whose saving or its end is on its way
+	accountGen  int
+	startingPl  string
+	selection   uint64
+	cardBars    barState
+	login       loginState
+	accountOpen bool            // the dropdown of the account row shows
+	naming      nameDialog      // the name of a playlist asked for
+	deleting    deleteDialog    // whether to delete a playlist, asked
+	liked       map[string]bool // the songs the listener likes
+	toast       string          // a message to show once
+	picked      pickedUp        // the song a login picked up, waiting to play
 
 	// The episodes the listener likes, and doesn't, as far as NetEase has
 	// answered, and those asked about: see ui_like.go.
 	likedPrograms, askedPrograms map[string]bool
 
-	daily       []ytm.Track
-	dailySpin   spinState // the record on the daily card
-	dailyBars   barState  // the bars on its play button
-	featured    []ytm.Playlist
-	charts      []ytm.Playlist
-	homeErr     string
-	homeLoading bool
+	daily           []ytm.Track
+	dailySpin       spinState // the record on the daily card
+	dailyBars       barState  // the bars on its play button
+	featured        []ytm.Playlist
+	discover, moods []ytm.Playlist
+	regions         map[string]*regionData
+	scrollY         map[route]float32
+	charts          []ytm.Playlist
+	homeErr         string
+	homeLoading     bool
 	// homeGen counts loads of the home page, to drop what an earlier one
 	// brings; homeSignedIn is whether the last was for someone signed in.
 	homeGen      int
+	cachedHome   *homeCache
 	homeSignedIn bool
 	homeAt       time.Time // when what the home page shows was asked for
 
@@ -98,6 +106,20 @@ type app struct {
 	pageScroll ui.ScrollState
 	navScroll  ui.ScrollState
 	scrolled   route // the page trackList and pageScroll are of
+	// turned is the page shown before scrolled, and turnedAt the frame
+	// that turned from it, unset until pageShown: home and its shelves
+	// and charts turn into each other (shelfTurning).
+	turned    route
+	turnedAt  time.Time
+	pageShown bool
+	// homeRows are the playlists each shelf of home showed last, by the
+	// shelf's id ("charts" for the charts): they fly into its page as it
+	// opens.
+	homeRows map[string][]ytm.Playlist
+	// risen are the cards of the page shown that rose into it, or showed
+	// at once, by ID, since it turned at riseTurn (rising).
+	risen    map[string]risenCard
+	riseTurn time.Time
 
 	mineCollapsed, savedCollapsed bool
 
