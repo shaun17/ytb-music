@@ -92,7 +92,7 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 				tracks, next, err := ytm.Radio(seed, token)
 				if err == nil {
 					token = next
-					a.post(func() { a.radioNext[name] = next })
+					a.post(func() { a.goOnFrom(name, next) })
 				}
 				return tracks, err
 			}
@@ -128,6 +128,16 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 	}
 }
 
+// goOnFrom keeps where the radio name goes on from: a radio picked up
+// after a restart, whose map of them was never made, used to crash
+// keeping it.
+func (a *app) goOnFrom(name, token string) {
+	if a.radioNext == nil {
+		a.radioNext = map[string]string{}
+	}
+	a.radioNext[name] = token
+}
+
 // startSongRadio plays the radio of tr: on from it, if it plays, else
 // from its start.
 func (a *app) startSongRadio(tr *ytm.Track) {
@@ -150,10 +160,7 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 				a.toast = "电台暂时无法开启，请稍后再试"
 				return
 			}
-			if a.radioNext == nil {
-				a.radioNext = map[string]string{}
-			}
-			a.radioNext[name] = next
+			a.goOnFrom(name, next)
 			if cur := a.pl.Current(); cur != nil && cur.ID == seed.ID {
 				a.pl.RadioFrom(name, tracks, a.radioFeed(name))
 			} else {
