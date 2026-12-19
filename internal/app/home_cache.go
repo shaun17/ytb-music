@@ -27,6 +27,10 @@ type homeCache struct {
 	Albums   []ytm.AlbumProfile `json:"albums,omitempty"`
 	Charts   []cachedChart      `json:"charts"`
 	Daily    []ytm.Track        `json:"daily"`
+	// The popular shelves, which an older home.json goes without.
+	Artists  []ytm.ChartArtist  `json:"artists,omitempty"`
+	Releases []ytm.AlbumProfile `json:"releases,omitempty"`
+	Radios   []artistRadio      `json:"radios,omitempty"`
 	Visitor  string             `json:"visitor,omitempty"`
 	// VisitorAt is when the visitorData was fetched.
 	VisitorAt time.Time `json:"visitorAt"`
@@ -98,6 +102,15 @@ func (a *app) restoreHome(hc *homeCache) {
 	if len(a.moods) == 0 {
 		a.moods = hc.Moods
 	}
+	if len(a.topArtists) == 0 {
+		a.topArtists = hc.Artists
+	}
+	if len(a.releases) == 0 {
+		a.releases = hc.Releases
+	}
+	if len(a.radios) == 0 {
+		a.radios = hc.Radios
+	}
 	if len(a.charts) == 0 {
 		for _, c := range hc.Charts {
 			c.Playlist.Preview = c.Preview
@@ -108,7 +121,8 @@ func (a *app) restoreHome(hc *homeCache) {
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods}
+	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
+		Artists: a.topArtists, Releases: a.releases, Radios: a.radios}
 	if hc.SignedIn {
 		if a.profile == nil || a.profile.UserID == "" {
 			return

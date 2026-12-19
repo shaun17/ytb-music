@@ -277,18 +277,30 @@ func withPreviews(charts []Playlist, count int) []Playlist {
 	return out
 }
 
-var chartCache = newCache[[]Playlist](30*time.Minute, 12)
+// chartPage is what a region's charts page lists: its charts, and its
+// chart of artists.
+type chartPage struct {
+	lists   []Playlist
+	artists []ChartArtist
+}
+
+var chartCache = newCache[chartPage](30*time.Minute, 12)
 
 func chartList() ([]Playlist, error) {
 	return chartListFor(Language, Region, true)
 }
 
 func chartListFor(language, region string, fallback bool) ([]Playlist, error) {
+	page, err := chartPageFor(language, region, fallback)
+	return page.lists, err
+}
+
+func chartPageFor(language, region string, fallback bool) (chartPage, error) {
 	key := language + "/" + region
 	if fallback {
 		key += "/default"
 	}
-	return chartCache.get(key, func() ([]Playlist, error) {
+	return chartCache.get(key, func() (chartPage, error) {
 		resp, err := callLocalized("browse", map[string]any{
 			"browseId": "FEmusic_charts",
 			"formData": map[string]any{"selectedValues": []string{region}},
@@ -298,18 +310,18 @@ func chartListFor(language, region string, fallback bool) ([]Playlist, error) {
 			resp, err = browse("FEmusic_charts", "")
 		}
 		if err != nil {
-			return nil, err
+			return chartPage{}, err
 		}
-		charts := chartsOf(resp, func(string) bool { return true })
-		if len(charts) == 0 && fallback {
+		page := chartPage{chartsOf(resp, func(string) bool { return true }), chartArtistsOf(resp)}
+		if len(page.lists) == 0 && fallback {
 			if resp, err := browse("FEmusic_explore", ""); err == nil {
-				charts = chartsOf(resp, func(id string) bool { return strings.HasPrefix(id, "PL4fGSI1pDJn") })
+				page.lists = chartsOf(resp, func(id string) bool { return strings.HasPrefix(id, "PL4fGSI1pDJn") })
 			}
 		}
-		if len(charts) == 0 {
-			return nil, errors.New("ytm: no charts")
+		if len(page.lists) == 0 {
+			return chartPage{}, errors.New("ytm: no charts")
 		}
-		return charts, nil
+		return page, nil
 	})
 }
 

@@ -229,3 +229,107 @@ func TestHomeAlbumOpensAlbum(t *testing.T) {
 		t.Fatalf("opened %+v from the shelf", a.route)
 	}
 }
+
+// A row of home scrolls sideways, under the pointer and a page at a time
+// by its arrows, bringing in the cards past the page as it goes; up and
+// down over it, the wheel scrolls home instead.
+func TestHomeRowScrolls(t *testing.T) {
+	a := newTestApp()
+	a.profile = &ytm.Profile{UserID: "A"}
+	for i := range 20 {
+		a.featured = append(a.featured, ytm.Playlist{ID: fmt.Sprint(i), Name: fmt.Sprint("歌单 ", i)})
+		a.discover = append(a.discover, ytm.Playlist{ID: fmt.Sprint(20 + i), Name: "流行"})
+		a.moods = append(a.moods, ytm.Playlist{ID: fmt.Sprint(40 + i), Name: "放松"})
+	}
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	first, ok := tt.Find("歌单 0")
+	if !ok {
+		t.Fatal("missing card")
+	}
+	if _, ok := tt.Find("歌单 9"); ok {
+		t.Fatal("built a card far past the page")
+	}
+	at := func(name string) float32 {
+		t.Helper()
+		card, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("%s not built", name)
+		}
+		return card.X
+	}
+	// Four cards across the page: the arrow brings the fifth to the first's place.
+	if err := tt.Click("向右滚动 为你推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if x := at("歌单 4"); x < first.X-0.5 || x > first.X+0.5 {
+		t.Fatalf("paged to %v, want the fifth card at %v", x, first.X)
+	}
+	if err := tt.Click("向左滚动 为你推荐"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if x := at("歌单 0"); x < first.X-0.5 || x > first.X+0.5 {
+		t.Fatalf("paged back to %v", x)
+	}
+
+	row := a.rowScroll["featured"]
+	cx, cy := first.X+first.W/2, first.Y+first.W/2
+	tt.Scroll(cx, cy, 0, 200)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if a.pageScroll.Y <= 0 || row.X != 0 {
+		t.Fatalf("wheel down: home at %v, row at %v", a.pageScroll.Y, row.X)
+	}
+	card, _ := tt.Find("歌单 1")
+	tt.Scroll(card.X+card.W/2, card.Y+card.W/2, 600, 0)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if row.X <= 0 {
+		t.Fatal("did not scroll sideways")
+	}
+	at("歌单 9")
+}
+
+// A touchpad's scrolling over a row keeps to the way it began: fingers
+// going up and down drifted sideways enough to scroll the row, which took
+// the scrolling from home, so home stalled and the row shook.
+func TestHomeRowAxisLock(t *testing.T) {
+	a := newTestApp()
+	a.profile = &ytm.Profile{UserID: "A"}
+	for i := range 20 {
+		a.featured = append(a.featured, ytm.Playlist{ID: fmt.Sprint(i), Name: fmt.Sprint("歌单 ", i)})
+		a.discover = append(a.discover, ytm.Playlist{ID: fmt.Sprint(20 + i), Name: "流行"})
+		a.moods = append(a.moods, ytm.Playlist{ID: fmt.Sprint(40 + i), Name: "放松"})
+	}
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	card, ok := tt.Find("歌单 1")
+	if !ok {
+		t.Fatal("missing card")
+	}
+	x, y := card.X+card.W/2, card.Y+card.W/2
+	row := a.rowScroll["featured"]
+	for range 5 {
+		tt.Scroll(x, y, 3, 20)
+		tt.Frame()
+	}
+	if row.X != 0 || a.pageScroll.Y != 100 {
+		t.Fatalf("up and down: row at %v, home at %v, want 0 and 100", row.X, a.pageScroll.Y)
+	}
+
+	tt.Advance(time.Second)
+	tt.Frame()
+	card, _ = tt.Find("歌单 1")
+	x, y = card.X+card.W/2, card.Y+card.W/2
+	for range 5 {
+		tt.Scroll(x, y, 40, 3)
+		tt.Frame()
+	}
+	if row.X != 200 || a.pageScroll.Y != 100 {
+		t.Fatalf("sideways: row at %v, home at %v, want 200 and 100", row.X, a.pageScroll.Y)
+	}
+}

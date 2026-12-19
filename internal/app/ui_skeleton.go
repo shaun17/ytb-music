@@ -130,6 +130,19 @@ func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32
 	})
 }
 
+// artistCardsSkeleton is n of artistCard's cards, in columns at
+// least min DIPs wide.
+func (a *app) artistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32) {
+	ui.Grid(c).Columns(a.columns(c, min)).GapX(20).GapY(28).Children(func() {
+		for i := range n {
+			ui.Column(c.Key(i)).Gap(10).AlignItems(ui.Center).Children(func() {
+				s.bone(c, 999).AspectRatio(1).AlignSelf(ui.Stretch)
+				s.text(c, 13, 1.35).WidthPercent(boneWidth(i))
+			})
+		}
+	})
+}
+
 // trackSkeleton is trackRows while its tracks load: rows of blocks under
 // the header, which may hold blocks of its own.
 func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c *ui.Context)) {

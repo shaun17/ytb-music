@@ -16,9 +16,13 @@ const pagePad = 40
 
 // columns returns how many cards of at least min DIPs fit across the page.
 func (a *app) columns(c *ui.Context, min float32) int {
+	return max(2, int((a.innerWidth(c)+20)/(min+20)))
+}
+
+// innerWidth is how wide the page's content is, inside its padding.
+func (a *app) innerWidth(c *ui.Context) float32 {
 	w, _ := c.Size()
-	inner := w - sidebarWidth - 2*pagePad
-	return max(2, int((inner+20)/(min+20)))
+	return w - sidebarWidth - 2*pagePad
 }
 
 func (a *app) heading(c *ui.Context, title, sub string) {
@@ -99,15 +103,32 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
 	box.Children(func() { artImage(c, bmp, radius, in) })
 }
 
+// playState is how what a cover plays plays: whether the player plays it
+// (active), whether it is on its way (loading), and whether it is playing.
+type playState struct{ active, loading, playing bool }
+
+// playlistPlay is the playState of the playlist id.
+func (a *app) playlistPlay(id string) playState {
+	active := id != "" && a.pl.PlaylistID() == id && a.pl.Current() != nil && a.pl.Err() == ""
+	return playState{
+		active:  active,
+		loading: a.waitingFor(id) || active && a.pl.Loading() && a.pl.Playing(),
+		playing: active && a.pl.Playing(),
+	}
+}
+
 // coverPlay frosts a playlist's cover, or a podcast's, under the pointer,
 // and while it plays, the cover showing through, with a button in the
 // middle that plays it without opening it: the rest of the frost lets
 // clicks through to the card. The button's glyph is glyph DIPs, and the
 // frost as round as a cover of radius DIPs.
 func (a *app) coverPlay(c *ui.Context, id, name string, radius, glyph float32, shown bool, play func()) {
-	active := id != "" && a.pl.PlaylistID() == id && a.pl.Current() != nil && a.pl.Err() == ""
-	loading := a.waitingFor(id) || active && a.pl.Loading() && a.pl.Playing()
-	playing := active && a.pl.Playing()
+	a.coverPlayAs(c, a.playlistPlay(id), name, radius, glyph, shown, play)
+}
+
+// coverPlayAs is coverPlay for what plays as st says.
+func (a *app) coverPlayAs(c *ui.Context, st playState, name string, radius, glyph float32, shown bool, play func()) {
+	active, loading, playing := st.active, st.loading, st.playing
 	label := "播放"
 	switch {
 	case loading:

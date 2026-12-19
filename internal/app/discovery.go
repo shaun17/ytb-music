@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -191,7 +192,8 @@ func (a *app) loadRegion(code string) {
 }
 
 func (a *app) homeEmpty() bool {
-	return len(a.featured)+len(a.homeAlbums)+len(a.daily)+len(a.charts)+len(a.discover)+len(a.moods) == 0
+	return len(a.featured)+len(a.homeAlbums)+len(a.daily)+len(a.charts)+len(a.discover)+len(a.moods)+
+		len(a.topArtists)+len(a.releases)+len(a.radios) == 0
 }
 
 func (a *app) loadHome() {
@@ -272,21 +274,130 @@ func (a *app) loadHome() {
 			}
 		}
 	})
-	// A slow region cannot delay the first available Top 3.
-	codes := []string{"JP", "HK", "TW", "ZZ"}
-	slots := make([]ytm.Playlist, len(codes))
-	for i, code := range codes {
+	// A slow region cannot delay the first available Top 3. Its artists
+	// come on the same page, but take the place of those home showed
+	// last only once every region answered, not to churn the row.
+	slots := make([]ytm.Playlist, len(homeRegions))
+	pools := make([][]ytm.ChartArtist, len(homeRegions))
+	answered := 0
+	for i, code := range homeRegions {
 		load(func() func() {
 			list, _ := ytm.ChartsFor(code, true)
+			artists, _ := ytm.ChartArtists(code)
 			return func() {
-				if len(list) == 0 {
-					return
+				answered++
+				if len(list) > 0 {
+					slots[i] = list[0]
+					a.charts = takePlaylists(slots, map[string]bool{}, len(slots))
 				}
-				slots[i] = list[0]
-				a.charts = takePlaylists(slots, map[string]bool{}, len(slots))
+				pools[i] = artists
+				if mixed := mixArtists(pools); len(mixed) > 0 && (len(a.topArtists) == 0 || answered == len(pools)) {
+					a.topArtists = mixed
+				}
 			}
 		})
 	}
+	load(func() func() {
+		releases, radios := popular(at)
+		return func() {
+			if len(releases) > 0 {
+				a.releases = releases
+			}
+			if len(radios) > 0 {
+				a.radios = radios
+			}
+		}
+	})
+}
+
+// homeRegions are the regions whose charts home mixes.
+var homeRegions = []string{"JP", "HK", "TW", "ZZ"}
+
+// mixArtists takes the artists of the regions' charts in turns, the
+// first of each before the second of any, each artist once: home leads
+// with every region's first.
+func mixArtists(pools [][]ytm.ChartArtist) []ytm.ChartArtist {
+	var out []ytm.ChartArtist
+	seen := map[string]bool{}
+	for n := 0; ; n++ {
+		done := true
+		for _, pool := range pools {
+			if n >= len(pool) {
+				continue
+			}
+			done = false
+			if ar := pool[n]; ar.ID != "" && !seen[ar.ID] {
+				seen[ar.ID] = true
+				out = append(out, ar)
+			}
+		}
+		if done {
+			return out
+		}
+	}
+}
+
+// artistRadio is an artist's radio, which home offers: the mix it plays
+// (RDEM…), whose it is, and their photo.
+type artistRadio struct {
+	ID     string     `json:"id"`
+	Artist ytm.Artist `json:"artist"`
+	Photo  string     `json:"photo"`
+}
+
+// popularArtists is how many of the artists leading the charts home
+// shows the releases and radios of: a request for each.
+const popularArtists = 12
+
+// popular returns the newest releases and the radios of the artists
+// leading the charts home mixes, the first of them first.
+func popular(at time.Time) ([]ytm.AlbumProfile, []artistRadio) {
+	pools := make([][]ytm.ChartArtist, len(homeRegions))
+	var wg sync.WaitGroup
+	for i, code := range homeRegions {
+		wg.Go(func() { pools[i], _ = ytm.ChartArtists(code) })
+	}
+	wg.Wait()
+	picks := mixArtists(pools)
+	picks = picks[:min(popularArtists, len(picks))]
+	highlights := make([]ytm.Highlights, len(picks))
+	for i, ar := range picks {
+		wg.Go(func() { highlights[i], _ = ytm.ArtistHighlights(ar.ID) })
+	}
+	wg.Wait()
+	return popularOf(picks, highlights, at.Year())
+}
+
+// popularOf returns, for each artist of picks, their newest release, if
+// it came out this year or the last, and their radio, by their
+// highlights. Their page dates a release by its year alone.
+func popularOf(picks []ytm.ChartArtist, highlights []ytm.Highlights, year int) (releases []ytm.AlbumProfile, radios []artistRadio) {
+	seen := map[string]bool{}
+	for i, ar := range picks {
+		h := highlights[i]
+		if h.Radio != "" {
+			radios = append(radios, artistRadio{ID: h.Radio, Artist: ar.Artist, Photo: ar.Avatar})
+		}
+		for _, al := range h.Releases {
+			if al.PublishTime == 0 || time.UnixMilli(al.PublishTime).UTC().Year() < year-1 {
+				break
+			}
+			if !seen[al.ID] {
+				seen[al.ID] = true
+				// Named as the chart names them, in the language of home,
+				// where their page may name them in the app's.
+				al.Artists = slices.Clone(al.Artists)
+				for j := range al.Artists {
+					if al.Artists[j].ID == ar.ID {
+						al.Artists[j].Name = ar.Name
+					}
+				}
+				releases = append(releases, al)
+				break
+			}
+		}
+	}
+	return releases, radios
 }
 
 func (a *app) freshenHome() {

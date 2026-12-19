@@ -85,6 +85,15 @@ type app struct {
 	charts          []ytm.Playlist
 	homeErr         string
 	homeLoading     bool
+	// The popular shelves of home: the artists of the charts it mixes,
+	// and the newest releases and the radios of those leading them.
+	topArtists []ytm.ChartArtist
+	releases   []ytm.AlbumProfile
+	radios     []artistRadio
+	// rowScroll is where each row of home is scrolled sideways, by its
+	// shelf's id (homeRows).
+	rowScroll  map[string]*ui.ScrollState
+	scrollLock scrollLock
 	// homeGen counts loads of the home page, to drop what an earlier one
 	// brings; homeSignedIn is whether the last was for someone signed in.
 	homeGen      int

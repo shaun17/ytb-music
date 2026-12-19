@@ -38,9 +38,31 @@ func TestLiveDiscovery(t *testing.T) {
 			t.Errorf("%s: missing home preview", code)
 			continue
 		}
-		t.Logf("%s: %d charts, %d playlists, %s", code, len(charts), len(picks), preview[0].Name)
+		artists, err := ytm.ChartArtists(code)
+		if err != nil || artists[0].Rank != 1 || artists[0].Avatar == "" {
+			t.Errorf("%s: no chart of artists", code)
+		}
+		t.Logf("%s: %d charts, %d playlists, %d artists, %s", code, len(charts), len(picks), len(artists), preview[0].Name)
 		if code != "US" {
 			a.charts = append(a.charts, preview[0])
+		}
+	}
+	// The artists leading the charts have a radio, and some a release of
+	// this year or the last.
+	pools := make([][]ytm.ChartArtist, len(homeRegions))
+	for i, code := range homeRegions {
+		pools[i], _ = ytm.ChartArtists(code)
+	}
+	a.topArtists = mixArtists(pools)
+	a.releases, a.radios = popular(time.Now())
+	if len(a.radios) < popularArtists/2 || len(a.releases) == 0 {
+		t.Errorf("%d radios, %d releases", len(a.radios), len(a.releases))
+	}
+	t.Logf("%d artists, %d releases, %d radios", len(a.topArtists), len(a.releases), len(a.radios))
+	if len(a.radios) > 0 {
+		tracks, next, err := ytm.MixRadio(a.radios[0].ID, "")
+		if err != nil || len(tracks) < 10 || next == "" {
+			t.Errorf("%s radio: %d tracks, %v", a.radios[0].Artist.Name, len(tracks), err)
 		}
 	}
 	dir := os.Getenv("NM_FRAMES")
@@ -80,6 +102,18 @@ func TestLiveDiscovery(t *testing.T) {
 	save("home", 1180, 780, false)
 	save("home", 880, 580, true)
 	save("full", 1180, 1640, true)
+	save("popular", 1180, 2600, false)
+	// A row scrolled sideways, part of a card past the page's start.
+	if st := a.rowScroll["artists"]; st != nil {
+		st.X = 300
+		save("scrolled", 1180, 1640, false)
+		st.X = 0
+	}
+	for _, id := range []string{"artists", "radios"} {
+		a.route = route{page: pageShelf, id: id}
+		save("shelf-"+id, 1180, 780, id == "radios")
+	}
+	a.route = route{page: pageHome}
 	if len(a.discover) > 0 {
 		id := a.discover[0].ID
 		a.loadingPl[id] = true

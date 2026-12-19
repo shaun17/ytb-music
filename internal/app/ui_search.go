@@ -212,10 +212,11 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	})
 }
 
-// artistCard is an artist's round photo over their name, opening their page.
+// artistCard is an artist's round photo, which lifts under the pointer as
+// a cover does, over their name, opening their page.
 func (a *app) artistCard(c *ui.Context, ar *ytm.ArtistProfile) {
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(ar.Name)
+	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(ar.Name)
 	hovered := card.Hovered()
 	card.Children(func() {
 		photo := ar.Avatar
@@ -223,11 +224,14 @@ func (a *app) artistCard(c *ui.Context, ar *ytm.ArtistProfile) {
 			photo = ar.PicURL
 		}
 		art := ui.Box(c).AspectRatio(1).Radius(999)
+		lift := ui.Pose{}
 		if hovered {
+			lift = ui.Pose{Y: -3}
 			art.Shadow(0, 12, 28, -6, p.cardShade)
 		} else {
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
+		art.AnimatePose(lift, ui.Snappy)
 		art.Children(func() { a.coverFill(c, photo, 400, 999) })
 		ui.Text(c, ar.Name).FontSize(13).FontWeight(500).SingleLine().AlignSelf(ui.Center)
 	})

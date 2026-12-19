@@ -39,6 +39,25 @@ func songRadioSeed(name string) (id, title string, ok bool) {
 	return id, title, id != ""
 }
 
+// An artist's radio, YouTube Music's, plays the mix their page plays,
+// as "mix:<playlist ID>|<artist name>".
+const mixRadioPrefix = "mix:"
+
+func mixRadio(r *artistRadio) string { return mixRadioPrefix + r.ID + "|" + r.Artist.Name }
+
+// mixRadioFor fetches the songs of a mix: ytm.MixRadio, but in tests.
+var mixRadioFor = ytm.MixRadio
+
+// mixRadioOf returns the mix an artist's radio plays, and the artist's name.
+func mixRadioOf(name string) (id, artist string, ok bool) {
+	rest, ok := strings.CutPrefix(name, mixRadioPrefix)
+	if !ok {
+		return "", "", false
+	}
+	id, artist, _ = strings.Cut(rest, "|")
+	return id, artist, id != ""
+}
+
 // radioLabel names a radio as the listener knows it.
 func radioLabel(name string) string {
 	if name == heartRadio {
@@ -46,6 +65,9 @@ func radioLabel(name string) string {
 	}
 	if _, title, ok := songRadioSeed(name); ok {
 		return "电台 · " + title
+	}
+	if _, artist, ok := mixRadioOf(name); ok {
+		return "电台 · " + artist
 	}
 	for _, m := range fmModes {
 		if name == fmRadio(m.mode) {
@@ -90,6 +112,19 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 			token := a.radioNext[name]
 			fetch = func() ([]ytm.Track, error) {
 				tracks, next, err := ytm.Radio(seed, token)
+				if err == nil {
+					token = next
+					a.post(func() { a.goOnFrom(name, next) })
+				}
+				return tracks, err
+			}
+		case strings.HasPrefix(name, mixRadioPrefix):
+			// As a song's radio, but from the mix: after a restart, from
+			// its start again.
+			mix, _, _ := mixRadioOf(name)
+			token := a.radioNext[name]
+			fetch = func() ([]ytm.Track, error) {
+				tracks, next, err := mixRadioFor(mix, token)
 				if err == nil {
 					token = next
 					a.post(func() { a.goOnFrom(name, next) })
@@ -167,6 +202,35 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 				a.pl.PlayRadio(name, tracks, a.radioFeed(name))
 			}
 			a.toast = "已开启「" + seed.Name + "」电台"
+		})
+	}()
+}
+
+// startArtistRadio plays an artist's radio, or, playing it, pauses it or
+// plays it on.
+func (a *app) startArtistRadio(r *artistRadio) {
+	radio, name := *r, mixRadio(r)
+	if a.pl.Radio() == name {
+		a.pl.TogglePlay()
+		return
+	}
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
+	go func() {
+		tracks, next, err := mixRadioFor(radio.ID, "")
+		a.post(func() {
+			if a.pl.Selection() != gen {
+				return
+			}
+			a.radioStarting = ""
+			tracks = playable(tracks)
+			if err != nil || len(tracks) == 0 {
+				a.toast = "电台暂时无法开启，请稍后再试"
+				return
+			}
+			a.goOnFrom(name, next)
+			a.pl.PlayRadio(name, tracks, a.radioFeed(name))
+			a.toast = "已开启「" + radio.Artist.Name + "」电台"
 		})
 	}()
 }
