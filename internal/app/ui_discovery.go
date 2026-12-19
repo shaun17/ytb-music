@@ -108,18 +108,22 @@ const rowGap = 20
 
 // rowPager is a row of home, which scrolls sideways (shelfRow): where it
 // is scrolled (st), how far a card and the gap after it take (step), how
-// many cards show across the page (n), and how far it scrolls (max).
+// many cards show across the page (n), how far it scrolls (max), its
+// title, and how tall its cards' covers are (art), its arrows level with
+// their middle.
 type rowPager struct {
-	st   *ui.ScrollState
-	step float32
-	n    int
-	max  float32
+	st    *ui.ScrollState
+	step  float32
+	n     int
+	max   float32
+	title string
+	art   float32
 }
 
 // rowPager is the pager of the row of shelf, of count cards, n of them
-// across the page. Where it is scrolled is kept, as the page's place is,
-// for home to show it there again.
-func (a *app) rowPager(c *ui.Context, shelf string, count, n int) rowPager {
+// across the page, their covers square. Where it is scrolled is kept, as
+// the page's place is, for home to show it there again.
+func (a *app) rowPager(c *ui.Context, shelf, title string, count, n int) rowPager {
 	if a.rowScroll == nil {
 		a.rowScroll = map[string]*ui.ScrollState{}
 	}
@@ -130,7 +134,7 @@ func (a *app) rowPager(c *ui.Context, shelf string, count, n int) rowPager {
 	}
 	inner := a.innerWidth(c)
 	step := (inner + rowGap) / float32(n)
-	return rowPager{st: st, step: step, n: n, max: max(0, float32(count)*step-rowGap-inner)}
+	return rowPager{st: st, step: step, n: n, max: max(0, float32(count)*step-rowGap-inner), title: title, art: step - rowGap}
 }
 
 // page scrolls the row by the cards across the page, forward if dir is 1
@@ -142,9 +146,10 @@ func (pg rowPager) page(dir int) {
 
 // shelfRow lays out the cards (card) of what ids are in a row that
 // scrolls sideways (pg), from the start of the page to the end of the
-// window, as Spotify's home does, coming to rest at a card. It builds
-// only the cards about to show, a page ahead, and returns their IDs:
-// those of a shelf fly between it and the page it opens into.
+// window, as Spotify's home does, coming to rest at a card. Under the
+// pointer, an arrow over either end of it pages it, where it goes on that
+// way. It builds only the cards about to show, a page ahead, and returns
+// their IDs: those of a shelf fly between it and the page it opens into.
 func (a *app) shelfRow(c *ui.Context, shelf string, ids []string, pg rowPager, card func(*ui.Context, int)) []string {
 	// The card it shows first, or partly: resting at a card, its X is a
 	// step's multiple but for rounding.
@@ -153,23 +158,75 @@ func (a *app) shelfRow(c *ui.Context, shelf string, ids []string, pg rowPager, c
 	to := min(len(ids), at+2*pg.n+1)
 	// Room under the cards for them to lift and cast their shadow, which
 	// the row clips: it takes the room around it, the page's beside it.
-	ui.ScrollHorizontal(c).TrackScroll(pg.st).ScrollSnap(ui.SnapMandatory).Scrollbars(false).Gap(rowGap).
-		Padding(14, pagePad, 30, pagePad).Margin(-14, -pagePad, -30, -pagePad).HandleInput(a.rowInput(pg)).Children(func() {
-		if from > 0 {
-			ui.Box(c.Key("before")).Width(float32(from)*pg.step - rowGap).Shrink(0)
-		}
-		for i := from; i < to; i++ {
-			cell := ui.Box(c.Key(ids[i])).Width(pg.step - rowGap).Shrink(0).SnapAlign(ui.Start)
-			if shelf != "" {
-				cell.Transition(shelfFlight(shelfMatch{shelf, ids[i]}))
+	const top, bottom = 14, 30
+	wrap := ui.Box(c).Margin(-top, -pagePad, -bottom, -pagePad)
+	hovered := wrap.Hovered()
+	wrap.Children(func() {
+		ui.ScrollHorizontal(c).TrackScroll(pg.st).ScrollSnap(ui.SnapMandatory).Scrollbars(false).Gap(rowGap).
+			Padding(top, pagePad, bottom, pagePad).HandleInput(a.rowInput(pg)).Children(func() {
+			if from > 0 {
+				ui.Box(c.Key("before")).Width(float32(from)*pg.step - rowGap).Shrink(0)
 			}
-			cell.Children(func() { card(c, i) })
+			for i := from; i < to; i++ {
+				cell := ui.Box(c.Key(ids[i])).Width(pg.step - rowGap).Shrink(0).SnapAlign(ui.Start)
+				if shelf != "" {
+					cell.Transition(shelfFlight(shelfMatch{shelf, ids[i]}))
+				}
+				cell.Children(func() { card(c, i) })
+			}
+			if to < len(ids) {
+				ui.Box(c.Key("after")).Width(float32(len(ids)-to)*pg.step - rowGap).Shrink(0)
+			}
+		})
+		// Each centered on the edge of the page, over the card it goes
+		// toward.
+		y := top + pg.art/2 - arrowSize/2
+		if hovered && pg.st.X > 0.5 {
+			a.rowArrow(c.Key("back"), pg, -1).Absolute().Left(pagePad - arrowSize/2).Top(y)
 		}
-		if to < len(ids) {
-			ui.Box(c.Key("after")).Width(float32(len(ids)-to)*pg.step - rowGap).Shrink(0)
+		if hovered && pg.st.X < pg.max-0.5 {
+			a.rowArrow(c.Key("next"), pg, 1).Absolute().Right(pagePad - arrowSize/2).Top(y)
 		}
 	})
 	return ids[from:to]
+}
+
+// arrowSize is how wide the arrows over a row of home are.
+const arrowSize = 36
+
+// arrowFade is how an arrow over a row of home comes and goes.
+var arrowFade = ui.ElementTransition{
+	Enter: &ui.Motion{Opacity: 0, Scale: 0.85}, Duration: 180 * time.Millisecond,
+	Exit: &ui.Motion{Opacity: 0, Scale: 0.85}, ExitDuration: 140 * time.Millisecond,
+}
+
+// rowArrow pages the row (pg) back if dir is -1 and on if 1: a round
+// button, raised over the covers.
+func (a *app) rowArrow(c *ui.Context, pg rowPager, dir int) ui.Element {
+	p := a.pal
+	icon, label := iconForward, "向右滚动 "
+	if dir < 0 {
+		icon, label = iconBack, "向左滚动 "
+	}
+	b := ui.ButtonBase(c).Size(arrowSize, arrowSize).Center().Radius(999).Label(label + pg.title).TextColor(p.text).Transition(arrowFade)
+	fill := ui.RGBA(255, 255, 255, 0.94)
+	if p.dark {
+		fill = ui.RGBA(58, 58, 62, 0.94)
+	}
+	b.Background(fill).Shadow(0, 4, 14, -2, ui.RGBA(0, 0, 0, 0.24))
+	pose := ui.Pose{}
+	switch {
+	case b.Pressed():
+		pose.Scale = 0.92
+	case b.Hovered():
+		pose.Scale = 1.08
+	}
+	b.AnimatePose(pose, ui.Snappy)
+	b.Children(func() { ui.Icon(c, icon).Size(16, 16) })
+	if b.Clicked() {
+		pg.page(dir)
+	}
+	return b
 }
 
 // scrollLock is the way a touchpad's scrolling over the rows of home
@@ -229,21 +286,6 @@ func (a *app) rowInput(pg rowPager) func(ui.InputEvent) bool {
 	}
 }
 
-// rowArrows page a row of home back and forth (pg), each gone dim where
-// the row ends that way.
-func (a *app) rowArrows(c *ui.Context, title string, pg rowPager) {
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Margin(0, 4, 0, 0).Children(func() {
-		back := iconButton(c.Key("back"), iconBack, 14, a.pal.text, "向左滚动 "+title).Disabled(pg.st.X <= 0.5)
-		if back.Clicked() {
-			pg.page(-1)
-		}
-		next := iconButton(c.Key("next"), iconForward, 14, a.pal.text, "向右滚动 "+title).Disabled(pg.st.X >= pg.max-0.5)
-		if next.Clicked() {
-			pg.page(1)
-		}
-	})
-}
-
 // shelfSkeleton is n cards of a shelf of kind while they load, in columns
 // at least min DIPs wide: round, for artists.
 func (a *app) shelfSkeleton(c *ui.Context, s shimmer, kind string, n int, min float32) {
@@ -268,23 +310,17 @@ func (a *app) moreLink(c *ui.Context, label, action string, open func()) {
 }
 
 // shelfHeading is the title over a row of home, with a link to the page
-// of all of it, and, if the row scrolls sideways past the page (pg),
-// arrows to page it. The title of a shelf (shelf, or chartsShelf) goes
-// into that page's heading as it opens (shelfTitle).
-func (a *app) shelfHeading(c *ui.Context, title, action string, to route, shelf string, pg *rowPager) {
+// of all of it. The title of a shelf (shelf, or chartsShelf) goes into
+// that page's heading as it opens (shelfTitle).
+func (a *app) shelfHeading(c *ui.Context, title, action string, to route, shelf string) {
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Margin(34, 0, 14, 0).Children(func() {
 		t := ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		if shelf != "" {
 			shelfTitle(t, shelf)
 		}
-		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			if pg != nil && pg.max > 0 {
-				a.rowArrows(c, title, *pg)
-			}
-			if action != "" {
-				a.moreLink(c, action+" "+title, action, func() { a.open(to) })
-			}
-		})
+		if action != "" {
+			a.moreLink(c, action+" "+title, action, func() { a.open(to) })
+		}
 	})
 }
 
@@ -511,8 +547,9 @@ func (a *app) homePage(c *ui.Context) {
 		for i, section := range a.homeShelves() {
 			if i == 1 && (len(charts) > 0 || a.homeLoading) {
 				cols := min(4, a.columns(c, 260), max(2, len(charts)))
-				pg := a.rowPager(c, chartsShelf, len(charts), cols)
-				a.shelfHeading(c.Key("top"), "正在流行", "全部榜单", route{page: pageCharts}, chartsShelf, &pg)
+				pg := a.rowPager(c, chartsShelf, "正在流行", len(charts), cols)
+				pg.art = chartCardHeight
+				a.shelfHeading(c.Key("top"), "正在流行", "全部榜单", route{page: pageCharts}, chartsShelf)
 				if len(charts) > 0 {
 					a.homeRows[chartsShelf] = a.shelfRow(c.Key("charts"), chartsShelf, playlistIDs(charts), pg, func(c *ui.Context, i int) { a.chartCard(c, &charts[i]) })
 				} else {
@@ -527,8 +564,8 @@ func (a *app) homePage(c *ui.Context) {
 			if section.len() > n {
 				action = "查看全部"
 			}
-			pg := a.rowPager(c, section.id, row.len(), n)
-			a.shelfHeading(c.Key("title-"+section.id), section.title, action, route{page: pageShelf, id: section.id}, section.id, &pg)
+			pg := a.rowPager(c, section.id, section.title, row.len(), n)
+			a.shelfHeading(c.Key("title-"+section.id), section.title, action, route{page: pageShelf, id: section.id}, section.id)
 			if row.len() > 0 {
 				a.homeRows[section.id] = a.shelfRow(c.Key(section.id), section.id, row.ids(), pg, a.card(row))
 			} else {

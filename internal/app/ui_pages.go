@@ -219,6 +219,10 @@ func veilIcon(c *ui.Context, icon *ui.SVG, size, nudge float32) {
 	})
 }
 
+// chartCardHeight is how tall a chart's card is: its cover, and the
+// padding around it.
+const chartCardHeight = 84 + 2*12
+
 // chartCard shows a chart with its top three songs beside its cover.
 func (a *app) chartCard(c *ui.Context, pl *ytm.Playlist) {
 	p := a.pal

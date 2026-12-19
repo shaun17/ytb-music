@@ -75,10 +75,13 @@ func TestLiveDiscovery(t *testing.T) {
 	a.moods = editorialMix([]editorialSource{{"专注", "Focus"}}, 0)
 	posts := make(chan func(), 128)
 	a.art = newArtCache(func(f func()) { posts <- f })
-	save := func(name string, w, h int, dark bool) {
+	save := func(name string, w, h int, dark bool, prep ...func(*ui.Tester)) {
 		tt := ui.NewTester(a.view, w, h)
 		tt.SetDark(dark)
 		tt.Frame()
+		for _, f := range prep {
+			f(tt)
+		}
 		for len(a.art.busy) > 0 {
 			select {
 			case f := <-posts:
@@ -103,10 +106,18 @@ func TestLiveDiscovery(t *testing.T) {
 	save("home", 880, 580, true)
 	save("full", 1180, 1640, true)
 	save("popular", 1180, 2600, false)
-	// A row scrolled sideways, part of a card past the page's start.
-	if st := a.rowScroll["artists"]; st != nil {
+	// A row scrolled sideways, part of a card past the page's start, with
+	// the pointer over it, which shows its arrows.
+	if st := a.rowScroll["artists"]; st != nil && len(a.topArtists) > 2 {
 		st.X = 300
-		save("scrolled", 1180, 1640, false)
+		over := func(tt *ui.Tester) {
+			card, _ := tt.Find(a.topArtists[2].Name)
+			tt.Move(card.X+card.W/2, card.Y+card.W/2)
+			tt.Advance(time.Second)
+			tt.Frame()
+		}
+		save("scrolled", 1180, 1640, false, over)
+		save("scrolled", 1180, 1640, true, over)
 		st.X = 0
 	}
 	for _, id := range []string{"artists", "radios"} {

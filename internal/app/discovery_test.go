@@ -231,8 +231,9 @@ func TestHomeAlbumOpensAlbum(t *testing.T) {
 }
 
 // A row of home scrolls sideways, under the pointer and a page at a time
-// by its arrows, bringing in the cards past the page as it goes; up and
-// down over it, the wheel scrolls home instead.
+// by the arrows that show over it, those that way it goes on, bringing in
+// the cards past the page as it goes; up and down over it, the wheel
+// scrolls home instead.
 func TestHomeRowScrolls(t *testing.T) {
 	a := newTestApp()
 	a.profile = &ytm.Profile{UserID: "A"}
@@ -258,6 +259,20 @@ func TestHomeRowScrolls(t *testing.T) {
 		}
 		return card.X
 	}
+	arrows := func() (back, next bool) {
+		_, back = tt.Find("向左滚动 为你推荐")
+		_, next = tt.Find("向右滚动 为你推荐")
+		return back, next
+	}
+	if back, next := arrows(); back || next {
+		t.Fatal("arrows away from the row")
+	}
+	tt.Move(first.X+first.W/2, first.Y+first.W/2)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if back, next := arrows(); back || !next {
+		t.Fatalf("over the row at its start: back %v, next %v", back, next)
+	}
 	// Four cards across the page: the arrow brings the fifth to the first's place.
 	if err := tt.Click("向右滚动 为你推荐"); err != nil {
 		t.Fatal(err)
@@ -274,6 +289,12 @@ func TestHomeRowScrolls(t *testing.T) {
 	tt.Frame()
 	if x := at("歌单 0"); x < first.X-0.5 || x > first.X+0.5 {
 		t.Fatalf("paged back to %v", x)
+	}
+	tt.Move(first.X+first.W/2, 5)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if back, next := arrows(); back || next {
+		t.Fatal("arrows stayed as the pointer left")
 	}
 
 	row := a.rowScroll["featured"]
