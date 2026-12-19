@@ -305,12 +305,7 @@ func (a *app) homePage(c *ui.Context) {
 		if a.profile != nil {
 			hello += "，" + a.profile.Nickname
 		}
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { a.heading(c, hello, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now))) })
-			if tr := a.pl.Current(); tr != nil && !a.pl.Playing() && a.pl.Err() == "" {
-				a.moreLink(c.Key("resume"), "继续收听 "+tr.Name, "继续收听", a.pl.TogglePlay)
-			}
-		})
+		a.heading(c, hello, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now)))
 		s := a.pageShimmer(c)
 		if len(a.daily) > 0 {
 			a.dailyCard(c, now)
