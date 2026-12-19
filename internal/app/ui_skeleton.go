@@ -94,23 +94,10 @@ func boneWidth(i int) float32 { return boneWidths[i%len(boneWidths)] }
 // Skeletons of the pages, shaped as homePage, chartsPage, trackRows and
 // the cards they show.
 
-func (a *app) homeSkeleton(c *ui.Context, s shimmer) {
-	s.bone(c.Key("daily"), dailyRadius).Height(dailyHeight)
-	cards := a.columns(c, 168)
-	if a.profile != nil {
-		a.section(c, "今日为你推荐")
-		a.playlistCardsSkeleton(c.Key("rec"), s, cards, 168, false)
-	}
-	a.section(c, "排行榜")
-	a.chartCardsSkeleton(c, s)
-	a.section(c, "精选歌单")
-	a.playlistCardsSkeleton(c.Key("featured"), s, cards*2, 168, false)
-}
-
-func (a *app) chartCardsSkeleton(c *ui.Context, s shimmer) {
+func (a *app) chartCardsSkeleton(c *ui.Context, s shimmer, count int) {
 	cols := min(4, max(2, a.columns(c, 260)))
 	ui.Grid(c).Columns(cols).Gap(20).Children(func() {
-		for i := range 4 {
+		for i := range count {
 			ui.Row(c.Key(i)).Gap(14).Padding(12).Radius(14).AlignItems(ui.Center).Background(a.pal.hover).Children(func() {
 				s.bone(c, 9).Size(84, 84)
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(5).Children(func() {
@@ -138,6 +125,19 @@ func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32
 				if freq {
 					s.text(c, 12, 1.3).WidthPercent(40).Margin(-6, 0, 0, 0)
 				}
+			})
+		}
+	})
+}
+
+// artistCardsSkeleton is n of artistCard's cards, in columns at
+// least min DIPs wide.
+func (a *app) artistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32) {
+	ui.Grid(c).Columns(a.columns(c, min)).GapX(20).GapY(28).Children(func() {
+		for i := range n {
+			ui.Column(c.Key(i)).Gap(10).AlignItems(ui.Center).Children(func() {
+				s.bone(c, 999).AspectRatio(1).AlignSelf(ui.Stretch)
+				s.text(c, 13, 1.35).WidthPercent(boneWidth(i))
 			})
 		}
 	})

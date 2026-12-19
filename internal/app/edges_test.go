@@ -18,6 +18,8 @@ func TestScrollEdgesFollowContent(t *testing.T) {
 	a.settings = defaultSettings()
 	for i := range 40 {
 		a.featured = append(a.featured, ytm.Playlist{ID: fmt.Sprint(i + 1), Name: "歌单"})
+		a.discover = append(a.discover, ytm.Playlist{ID: fmt.Sprint(i + 41), Name: "发现"})
+		a.moods = append(a.moods, ytm.Playlist{ID: fmt.Sprint(i + 81), Name: "放松"})
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -60,6 +62,8 @@ func TestAccountMenuKeepsPlayerEdge(t *testing.T) {
 	a.profile = &ytm.Profile{UserID: "1", Nickname: "小明"}
 	for i := range 40 {
 		a.featured = append(a.featured, ytm.Playlist{ID: fmt.Sprint(i + 1), Name: "歌单"})
+		a.discover = append(a.discover, ytm.Playlist{ID: fmt.Sprint(i + 41), Name: "发现"})
+		a.moods = append(a.moods, ytm.Playlist{ID: fmt.Sprint(i + 81), Name: "放松"})
 	}
 	tt := ui.NewTester(a.view, 1000, 700)
 	tt.Frame()

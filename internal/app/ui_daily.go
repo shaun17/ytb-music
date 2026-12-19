@@ -162,7 +162,7 @@ func recordOut(out float32) float32 { return 30 + 46*out }
 // they play now rather than paused.
 func (a *app) dailyPlaying() (ours, playing bool) {
 	q, cur := a.pl.Queue(), a.pl.Current()
-	if cur == nil || len(q) != len(a.daily) || len(q) == 0 || q[0].ID != a.daily[0].ID || q[len(q)-1].ID != a.daily[len(q)-1].ID {
+	if a.pl.PlaylistID() != "" || a.pl.Radio() != "" || cur == nil || len(q) != len(a.daily) || len(q) == 0 || q[0].ID != a.daily[0].ID || q[len(q)-1].ID != a.daily[len(q)-1].ID {
 		return false, false
 	}
 	return true, a.pl.Playing()

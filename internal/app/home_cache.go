@@ -17,12 +17,21 @@ import (
 // trip before the first request.
 
 type homeCache struct {
-	At       time.Time      `json:"at"`
-	SignedIn bool           `json:"signedIn"`
-	Featured []ytm.Playlist `json:"featured"`
-	Charts   []cachedChart  `json:"charts"`
-	Daily    []ytm.Track    `json:"daily"`
-	Visitor  string         `json:"visitor,omitempty"`
+	Version  int                `json:"version"`
+	Account  string             `json:"account,omitempty"`
+	Discover []ytm.Playlist     `json:"discover,omitempty"`
+	Moods    []ytm.Playlist     `json:"moods,omitempty"`
+	At       time.Time          `json:"at"`
+	SignedIn bool               `json:"signedIn"`
+	Featured []ytm.Playlist     `json:"featured"`
+	Albums   []ytm.AlbumProfile `json:"albums,omitempty"`
+	Charts   []cachedChart      `json:"charts"`
+	Daily    []ytm.Track        `json:"daily"`
+	// The popular shelves, which an older home.json goes without.
+	Artists  []ytm.ChartArtist  `json:"artists,omitempty"`
+	Releases []ytm.AlbumProfile `json:"releases,omitempty"`
+	Radios   []artistRadio      `json:"radios,omitempty"`
+	Visitor  string             `json:"visitor,omitempty"`
 	// VisitorAt is when the visitorData was fetched.
 	VisitorAt time.Time `json:"visitorAt"`
 }
@@ -62,20 +71,64 @@ func (a *app) loadHomeCache(signedIn bool) {
 		return
 	}
 	ytm.SetVisitorData(hc.Visitor, hc.VisitorAt)
-	if time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
+	if hc.Version != 2 || time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
 		return
 	}
-	a.featured, a.daily = hc.Featured, hc.Daily
-	a.charts = make([]ytm.Playlist, len(hc.Charts))
-	for i, c := range hc.Charts {
-		a.charts[i] = c.Playlist
-		a.charts[i].Preview = c.Preview
+	if signedIn {
+		// Do not show the last listener's recommendations until the
+		// account request confirms who owns the current session.
+		a.cachedHome = &hc
+		return
+	}
+	a.restoreHome(&hc)
+}
+
+func (a *app) restoreHome(hc *homeCache) {
+	if hc.SignedIn && (a.profile == nil || hc.Account == "" || hc.Account != a.profile.UserID) {
+		return
+	}
+	if len(a.featured) == 0 {
+		a.featured = hc.Featured
+	}
+	if len(a.homeAlbums) == 0 {
+		a.homeAlbums = hc.Albums
+	}
+	if len(a.daily) == 0 {
+		a.daily = hc.Daily
+	}
+	if len(a.discover) == 0 {
+		a.discover = hc.Discover
+	}
+	if len(a.moods) == 0 {
+		a.moods = hc.Moods
+	}
+	if len(a.topArtists) == 0 {
+		a.topArtists = hc.Artists
+	}
+	if len(a.releases) == 0 {
+		a.releases = hc.Releases
+	}
+	if len(a.radios) == 0 {
+		a.radios = hc.Radios
+	}
+	if len(a.charts) == 0 {
+		for _, c := range hc.Charts {
+			c.Playlist.Preview = c.Preview
+			a.charts = append(a.charts, c.Playlist)
+		}
 	}
 }
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Daily: a.daily}
+	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
+		Artists: a.topArtists, Releases: a.releases, Radios: a.radios}
+	if hc.SignedIn {
+		if a.profile == nil || a.profile.UserID == "" {
+			return
+		}
+		hc.Account = a.profile.UserID
+	}
 	hc.Visitor, hc.VisitorAt = ytm.VisitorData()
 	hc.Charts = make([]cachedChart, len(a.charts))
 	for i, c := range a.charts {

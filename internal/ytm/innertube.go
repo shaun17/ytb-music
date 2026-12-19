@@ -143,8 +143,14 @@ func fetchVisitorData() (string, error) {
 // call posts body to a WEB_REMIX endpoint of music.youtube.com, as its
 // web player does, and returns the JSON it answers.
 func call(endpoint string, body map[string]any) (any, error) {
+	return callLocalized(endpoint, body, Language)
+}
+
+// Discovery may use translated titles without changing the language of
+// account, search or playback requests running at the same time.
+func callLocalized(endpoint string, body map[string]any, language string) (any, error) {
 	return post(musicAPI+endpoint+"?prettyPrint=false", body, func(vd string) (map[string]any, http.Header) {
-		client := map[string]any{"clientName": remixName, "clientVersion": remixVer, "hl": Language, "gl": Region}
+		client := map[string]any{"clientName": remixName, "clientVersion": remixVer, "hl": language, "gl": Region}
 		if vd != "" {
 			client["visitorData"] = vd
 		}
@@ -347,10 +353,22 @@ func (c *ttlCache[V]) clear() {
 // clearCaches drops what was kept of the catalogue: signed in or out, the
 // home page, the charts and the artists' pages are another listener's.
 func clearCaches() {
+	clearHomeCaches()
+	clearOtherCaches()
+}
+
+// Clear these before returning from a session change. The next home
+// request can start immediately, before an asynchronous clear would run.
+func clearHomeCaches() {
 	homeCache.clear()
 	homeFirstCache.clear()
 	previewCache.clear()
 	chartCache.clear()
+	genreCache.clear()
+	editorialCache.clear()
+}
+
+func clearOtherCaches() {
 	artistCache.clear()
 	discoCache.clear()
 	premiumCache.clear()

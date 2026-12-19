@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -100,5 +101,95 @@ func TestBackdropFadeEnds(t *testing.T) {
 	tt.Frame()
 	if a.backdropCache.before != nil {
 		t.Error("the last song's backdrop still fades after the fade")
+	}
+}
+
+// Idle discovery covers and region tabs should not keep redrawing.
+func TestDiscoveryFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.featured = []ytm.Playlist{{ID: "1", Name: "流行"}}
+	a.regions = map[string]*regionData{"JP": {charts: a.featured}}
+	for _, page := range []pageKind{pageHome, pageCharts} {
+		a.route = route{page: page}
+		tt := ui.NewTester(a.view, 1180, 780)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Errorf("idle page %v requests frames", page)
+		}
+	}
+}
+
+// A shelf opened from home asks for no frames once its covers have flown
+// and risen into their places, where each shows whole.
+func TestShelfTurnSettles(t *testing.T) {
+	a := shelvesApp()
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if err := tt.Click("查看全部 发现好音乐"); err != nil {
+		t.Fatal(err)
+	}
+	// Off the covers, which frost under the pointer.
+	tt.Move(4, 400)
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Error("the opened shelf requests frames")
+	}
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / 1180
+	// The first two rows: those that flew from home, then those that rose.
+	for i := 12; i < 20; i++ {
+		card, ok := tt.Find(fmt.Sprint("歌单 ", i))
+		if !ok {
+			t.Fatalf("no card %d", i)
+		}
+		x, y := int((card.X+card.W/2)*scale), int((card.Y+card.W/4)*scale)
+		if got, want := img.RGBAAt(img.Bounds().Min.X+x, img.Bounds().Min.Y+y), coverHue(float32(i)/36, 0.55, 0.85); got != want {
+			t.Errorf("cover %d shows %v, want %v", i, got, want)
+		}
+	}
+}
+
+// The charts, loading as they open from home, ask for no frames once they
+// have risen into their places, where each shows whole.
+func TestChartsLoadSettles(t *testing.T) {
+	a := chartsApp()
+	d := a.regions["JP"]
+	charts := d.charts
+	d.charts, d.loadingCharts = nil, true
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if err := tt.Click("全部榜单 正在流行"); err != nil {
+		t.Fatal(err)
+	}
+	// Off the covers, which frost under the pointer.
+	tt.Move(4, 400)
+	tt.Advance(time.Second)
+	d.charts, d.loadingCharts = charts, false
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Error("the loaded charts request frames")
+	}
+	img := tt.Image()
+	scale := float32(img.Bounds().Dx()) / 1180
+	// The charts at the top, a cover at the left of each, and a row of
+	// the others, a cover over each.
+	for i := range 8 {
+		card, ok := tt.Find(fmt.Sprint("榜单 ", i))
+		if !ok {
+			t.Fatalf("no card %d", i)
+		}
+		x, y := card.X+card.W/2, card.Y+card.W/4
+		if i < 4 {
+			x, y = card.X+30, card.Y+card.H/2
+		}
+		if got, want := img.RGBAAt(img.Bounds().Min.X+int(x*scale), img.Bounds().Min.Y+int(y*scale)), chartHue(i); got != want {
+			t.Errorf("cover %d shows %v, want %v", i, got, want)
+		}
 	}
 }

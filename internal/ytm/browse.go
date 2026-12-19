@@ -96,14 +96,50 @@ func FeaturedPlaylistsFirst(limit int) ([]Playlist, error) {
 	return playlistsOf(first.shelves, limit), nil
 }
 
+// FeaturedAlbums returns up to limit albums YouTube Music features on its
+// home page: its new releases and, for whoever signed in, albums of the
+// artists they listen to.
+func FeaturedAlbums(limit int) ([]AlbumProfile, error) {
+	shs, err := homeShelves()
+	if err != nil {
+		return nil, err
+	}
+	return albumsOf(shs, limit), nil
+}
+
+// albumsOf returns up to limit of the albums on shelves, once each.
+func albumsOf(shs []shelf, limit int) []AlbumProfile {
+	var out []AlbumProfile
+	seen := map[string]bool{}
+	for _, s := range shs {
+		for _, it := range s.Items {
+			kind, v := only(it)
+			if kind != "musicTwoRowItemRenderer" {
+				continue
+			}
+			al, ok := twoRowAlbum(v)
+			if !ok || seen[al.ID] {
+				continue
+			}
+			seen[al.ID] = true
+			out = append(out, al)
+			if limit > 0 && len(out) >= limit {
+				return out
+			}
+		}
+	}
+	return out
+}
+
 // playlistsOf returns up to limit of the playlists on shelves, once each.
+// The albums among them are albumsOf's, though each plays as a playlist.
 func playlistsOf(shs []shelf, limit int) []Playlist {
 	var out []Playlist
 	seen := map[string]bool{}
 	for _, s := range shs {
 		for _, it := range s.Items {
 			kind, v := only(it)
-			if kind != "musicTwoRowItemRenderer" {
+			if kind != "musicTwoRowItemRenderer" || isAlbumPage(browseOf(v)) {
 				continue
 			}
 			p, ok := twoRowPlaylist(v)
@@ -196,86 +232,96 @@ func playable(ts []Track) []Track {
 // top 3 (name, artist) and UpdateFreq saying how often it changes when
 // YouTube says.
 func Charts() ([]Playlist, error) {
-	charts, err := previewCache.get(Language+"/"+Region, chartsWithPreviews)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Playlist, len(charts))
-	for i, c := range charts {
-		out[i] = c
-		out[i].Preview = append([]ChartLine(nil), c.Preview...)
-	}
-	return out, nil
-}
-
-var previewCache = newCache[[]Playlist](30*time.Minute, 4)
-
-// chartsWithPreviews returns the charts, each with its top 3, fetched at
-// once.
-func chartsWithPreviews() ([]Playlist, error) {
 	charts, err := chartList()
 	if err != nil {
 		return nil, err
 	}
-	charts = append([]Playlist(nil), charts...)
+	return withPreviews(charts, len(charts)), nil
+}
+
+var previewCache = newCache[Playlist](30*time.Minute, 40)
+
+// Share previews between the home page and each region. The remaining
+// charts on the region page use square covers and need no track requests.
+func withPreviews(charts []Playlist, count int) []Playlist {
+	out := append([]Playlist(nil), charts...)
 	var wg sync.WaitGroup
-	// All at once, about a dozen: in waves, each waits for the last.
-	sem := make(chan struct{}, 16)
-	for i := range charts {
-		wg.Add(1)
-		go func(c *Playlist) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			p, _, err := playlistPage(c.ID)
+	for i := range min(count, len(out)) {
+		wg.Go(func() {
+			c := &out[i]
+			v, err := previewCache.get(c.ID, func() (Playlist, error) {
+				p, _, err := playlistPage(c.ID)
+				if err != nil {
+					return Playlist{}, err
+				}
+				v := Playlist{Description: p.Description, TrackCount: p.TrackCount, CoverURL: p.CoverURL}
+				for _, t := range p.Tracks[:min(3, len(p.Tracks))] {
+					v.Preview = append(v.Preview, ChartLine{First: t.Name, Second: t.ArtistNames()})
+				}
+				return v, nil
+			})
 			if err != nil {
 				return
 			}
 			if c.Description == "" {
-				c.Description = p.Description
+				c.Description = v.Description
 			}
-			c.TrackCount = p.TrackCount
 			if c.CoverURL == "" {
-				c.CoverURL = p.CoverURL
+				c.CoverURL = v.CoverURL
 			}
-			for _, t := range p.Tracks {
-				if len(c.Preview) == 3 {
-					break
-				}
-				c.Preview = append(c.Preview, ChartLine{First: t.Name, Second: t.ArtistNames()})
-			}
-		}(&charts[i])
+			c.TrackCount = v.TrackCount
+			c.Preview = append([]ChartLine(nil), v.Preview...)
+		})
 	}
 	wg.Wait()
-	return charts, nil
+	return out
 }
 
-var chartCache = newCache[[]Playlist](30*time.Minute, 4)
+// chartPage is what a region's charts page lists: its charts, and its
+// chart of artists.
+type chartPage struct {
+	lists   []Playlist
+	artists []ChartArtist
+}
 
-// chartList returns the charts of the charts page, without their previews.
+var chartCache = newCache[chartPage](30*time.Minute, 12)
+
 func chartList() ([]Playlist, error) {
-	return chartCache.get(Language+"/"+Region, func() ([]Playlist, error) {
-		resp, err := call("browse", map[string]any{
+	return chartListFor(Language, Region, true)
+}
+
+func chartListFor(language, region string, fallback bool) ([]Playlist, error) {
+	page, err := chartPageFor(language, region, fallback)
+	return page.lists, err
+}
+
+func chartPageFor(language, region string, fallback bool) (chartPage, error) {
+	key := language + "/" + region
+	if fallback {
+		key += "/default"
+	}
+	return chartCache.get(key, func() (chartPage, error) {
+		resp, err := callLocalized("browse", map[string]any{
 			"browseId": "FEmusic_charts",
-			"formData": map[string]any{"selectedValues": []string{Region}},
-		})
-		if err != nil {
+			"formData": map[string]any{"selectedValues": []string{region}},
+		}, language)
+		// Only the default feed can fall back to an unspecified country.
+		if err != nil && fallback {
 			resp, err = browse("FEmusic_charts", "")
 		}
 		if err != nil {
-			return nil, err
+			return chartPage{}, err
 		}
-		charts := chartsOf(resp, func(string) bool { return true })
-		if len(charts) == 0 {
-			// The charts YouTube Charts makes, as the explore page shows them.
+		page := chartPage{chartsOf(resp, func(string) bool { return true }), chartArtistsOf(resp)}
+		if len(page.lists) == 0 && fallback {
 			if resp, err := browse("FEmusic_explore", ""); err == nil {
-				charts = chartsOf(resp, func(id string) bool { return strings.HasPrefix(id, "PL4fGSI1pDJn") })
+				page.lists = chartsOf(resp, func(id string) bool { return strings.HasPrefix(id, "PL4fGSI1pDJn") })
 			}
 		}
-		if len(charts) == 0 {
-			return nil, errors.New("ytm: no charts")
+		if len(page.lists) == 0 {
+			return chartPage{}, errors.New("ytm: no charts")
 		}
-		return charts, nil
+		return page, nil
 	})
 }
 
@@ -364,7 +410,53 @@ func playlistPage(id string) (*Playlist, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return parsePlaylist(resp, id)
+	p, token, err := parsePlaylist(resp, id)
+	if err == nil {
+		return p, token, nil
+	}
+	// An album's playlist (OLAK5uy_…), as home lists the albums of its
+	// new releases, browses to the album's songs with no header: the
+	// album's own page says what it is.
+	album := songsAlbum(resp)
+	if album == "" {
+		return nil, "", err
+	}
+	if resp, err = browse(album, ""); err != nil {
+		return nil, "", err
+	}
+	al, token, err := parseAlbum(resp, album)
+	if err != nil {
+		return nil, "", err
+	}
+	return al.playlist(id), token, nil
+}
+
+// songsAlbum returns the album the songs of a page are all from, or ""
+// when they are from more than one.
+func songsAlbum(resp any) string {
+	tab, sec := sectionContents(resp)
+	items, _ := trackShelf(append(sec, tab...))
+	album := ""
+	for _, t := range tracksOf(items) {
+		switch {
+		case t.Album.ID == "":
+		case album == "":
+			album = t.Album.ID
+		case t.Album.ID != album:
+			return ""
+		}
+	}
+	return album
+}
+
+// playlist is the album as the playlist it plays as, under that
+// playlist's ID: by the album's artists.
+func (al *AlbumProfile) playlist(id string) *Playlist {
+	p := &Playlist{ID: id, Name: al.Name, CoverURL: al.PicURL, Description: al.Description, TrackCount: al.Size, Tracks: al.Songs}
+	if len(al.Artists) > 0 {
+		p.Creator.UserID, p.Creator.Nickname = al.Artists[0].ID, al.ArtistNames()
+	}
+	return p
 }
 
 // parsePlaylist reads a playlist's page: what it is, its first tracks, and

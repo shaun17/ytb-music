@@ -191,6 +191,43 @@ func TestAlbumPage(t *testing.T) {
 	}
 }
 
+// TestHomeShelves tells home's playlists from its albums. The albums of
+// its new releases showed among the playlists, as the playlists they play
+// as, and a mix made on the fly in neither.
+func TestHomeShelves(t *testing.T) {
+	items, _ := continued(fixture(t, "home_shelves.json"))
+	shs := shelves(items)
+	lists := playlistsOf(shs, 0)
+	if len(lists) != 2 || lists[0].ID != "PLJLwaobNxboOPvaGxA_5JKp4JSLGqavIQ" || lists[1].ID != "PLduwZxZ72L8MSY1awqggDPDatdYc0wW4j" {
+		t.Errorf("playlists: %+v", lists)
+	}
+	albums := albumsOf(shs, 0)
+	if len(albums) != 2 || albums[0].ID != "MPREb_VHBLJTHqyIP" || albums[0].PicURL == "" || albums[0].ArtistNames() != "Olivia Rodrigo" || albums[1].ArtistNames() != "Wale, Summer Walker" {
+		t.Errorf("albums: %+v", albums)
+	}
+}
+
+// TestAlbumPlaylistPage reads an album's playlist through its album. Its
+// own page has songs but no header, so the albums of home's new releases
+// failed to open as "no such playlist".
+func TestAlbumPlaylistPage(t *testing.T) {
+	resp := fixture(t, "playlist_album.json")
+	if _, _, err := parsePlaylist(resp, "OLAK5uy_kvczMlvCxnzDYvE193qktOkqreCRaTuYs"); err == nil {
+		t.Fatal("the album's playlist has a header: the fixture no longer shows the bug")
+	}
+	if got := songsAlbum(resp); got != "MPREb_xFH3ZecUgIK" {
+		t.Fatalf("album %q", got)
+	}
+	al, _, err := parseAlbum(fixture(t, "album.json"), "MPREb_QqR6FQPQ76x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := al.playlist("OLAK5uy_vida")
+	if p.ID != "OLAK5uy_vida" || p.Name != "VIDA" || p.Creator.Nickname != "Luis Fonsi" || p.CoverURL == "" || len(p.Tracks) != 3 || p.Tracks[0].Album.Name != "VIDA" {
+		t.Errorf("playlist: %q %q by %q, %d tracks", p.ID, p.Name, p.Creator.Nickname, len(p.Tracks))
+	}
+}
+
 // TestPlaylistPage reads a playlist's header and tracks, a music video
 // without a song of its own staying a video.
 func TestPlaylistPage(t *testing.T) {

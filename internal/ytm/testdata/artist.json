@@ -1456,6 +1456,27 @@
      "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FILL"
     }
    },
+   "startRadioButton": {
+    "buttonRenderer": {
+     "text": {
+      "runs": [
+       {
+        "text": "Mix"
+       }
+      ]
+     },
+     "icon": {
+      "iconType": "MIX"
+     },
+     "navigationEndpoint": {
+      "watchEndpoint": {
+       "videoId": "I5Q-mC2TtWg",
+       "playlistId": "RDEM7iJSFZr_urdXyX1DSQiswA",
+       "params": "wAEB"
+      }
+     }
+    }
+   },
    "monthlyListenerCount": {
     "runs": [
      {

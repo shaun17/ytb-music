@@ -39,6 +39,25 @@ func songRadioSeed(name string) (id, title string, ok bool) {
 	return id, title, id != ""
 }
 
+// An artist's radio, YouTube Music's, plays the mix their page plays,
+// as "mix:<playlist ID>|<artist name>".
+const mixRadioPrefix = "mix:"
+
+func mixRadio(r *artistRadio) string { return mixRadioPrefix + r.ID + "|" + r.Artist.Name }
+
+// mixRadioFor fetches the songs of a mix: ytm.MixRadio, but in tests.
+var mixRadioFor = ytm.MixRadio
+
+// mixRadioOf returns the mix an artist's radio plays, and the artist's name.
+func mixRadioOf(name string) (id, artist string, ok bool) {
+	rest, ok := strings.CutPrefix(name, mixRadioPrefix)
+	if !ok {
+		return "", "", false
+	}
+	id, artist, _ = strings.Cut(rest, "|")
+	return id, artist, id != ""
+}
+
 // radioLabel names a radio as the listener knows it.
 func radioLabel(name string) string {
 	if name == heartRadio {
@@ -46,6 +65,9 @@ func radioLabel(name string) string {
 	}
 	if _, title, ok := songRadioSeed(name); ok {
 		return "电台 · " + title
+	}
+	if _, artist, ok := mixRadioOf(name); ok {
+		return "电台 · " + artist
 	}
 	for _, m := range fmModes {
 		if name == fmRadio(m.mode) {
@@ -92,7 +114,20 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 				tracks, next, err := ytm.Radio(seed, token)
 				if err == nil {
 					token = next
-					a.post(func() { a.radioNext[name] = next })
+					a.post(func() { a.goOnFrom(name, next) })
+				}
+				return tracks, err
+			}
+		case strings.HasPrefix(name, mixRadioPrefix):
+			// As a song's radio, but from the mix: after a restart, from
+			// its start again.
+			mix, _, _ := mixRadioOf(name)
+			token := a.radioNext[name]
+			fetch = func() ([]ytm.Track, error) {
+				tracks, next, err := mixRadioFor(mix, token)
+				if err == nil {
+					token = next
+					a.post(func() { a.goOnFrom(name, next) })
 				}
 				return tracks, err
 			}
@@ -128,6 +163,16 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 	}
 }
 
+// goOnFrom keeps where the radio name goes on from: a radio picked up
+// after a restart, whose map of them was never made, used to crash
+// keeping it.
+func (a *app) goOnFrom(name, token string) {
+	if a.radioNext == nil {
+		a.radioNext = map[string]string{}
+	}
+	a.radioNext[name] = token
+}
+
 // startSongRadio plays the radio of tr: on from it, if it plays, else
 // from its start.
 func (a *app) startSongRadio(tr *ytm.Track) {
@@ -136,11 +181,12 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 		a.nowPlaying = true
 		return
 	}
-	a.radioStarting = name
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
 	go func() {
 		tracks, next, err := ytm.Radio(seed.ID, "")
 		a.post(func() {
-			if a.radioStarting != name {
+			if a.pl.Selection() != gen {
 				return
 			}
 			a.radioStarting = ""
@@ -149,16 +195,42 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 				a.toast = "电台暂时无法开启，请稍后再试"
 				return
 			}
-			if a.radioNext == nil {
-				a.radioNext = map[string]string{}
-			}
-			a.radioNext[name] = next
+			a.goOnFrom(name, next)
 			if cur := a.pl.Current(); cur != nil && cur.ID == seed.ID {
 				a.pl.RadioFrom(name, tracks, a.radioFeed(name))
 			} else {
 				a.pl.PlayRadio(name, tracks, a.radioFeed(name))
 			}
 			a.toast = "已开启「" + seed.Name + "」电台"
+		})
+	}()
+}
+
+// startArtistRadio plays an artist's radio, or, playing it, pauses it or
+// plays it on.
+func (a *app) startArtistRadio(r *artistRadio) {
+	radio, name := *r, mixRadio(r)
+	if a.pl.Radio() == name {
+		a.pl.TogglePlay()
+		return
+	}
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
+	go func() {
+		tracks, next, err := mixRadioFor(radio.ID, "")
+		a.post(func() {
+			if a.pl.Selection() != gen {
+				return
+			}
+			a.radioStarting = ""
+			tracks = playable(tracks)
+			if err != nil || len(tracks) == 0 {
+				a.toast = "电台暂时无法开启，请稍后再试"
+				return
+			}
+			a.goOnFrom(name, next)
+			a.pl.PlayRadio(name, tracks, a.radioFeed(name))
+			a.toast = "已开启「" + radio.Artist.Name + "」电台"
 		})
 	}()
 }
@@ -172,10 +244,11 @@ func (a *app) playFM() {
 		}
 		return
 	}
-	a.radioStarting = name
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, name, ""
 	feed := a.radioFeed(name)
 	feed(func(tracks []ytm.Track) {
-		if a.radioStarting != name {
+		if a.pl.Selection() != gen {
 			return
 		}
 		a.radioStarting = ""
@@ -236,7 +309,8 @@ func (a *app) startHeartMode() {
 		seed, fromPlaying = &s, true
 	}
 	liked := a.playlists[pid]
-	a.radioStarting = heartRadio
+	gen := a.pl.BeginSelection()
+	a.selection, a.radioStarting, a.startingPl = gen, heartRadio, ""
 	go func() {
 		if seed == nil {
 			if liked == nil {
@@ -254,7 +328,7 @@ func (a *app) startHeartMode() {
 			more, err = ytm.HeartMode(seed.ID, seed.ID, pid)
 		}
 		a.post(func() {
-			if a.radioStarting != heartRadio {
+			if a.pl.Selection() != gen {
 				return
 			}
 			a.radioStarting = ""
@@ -351,7 +425,7 @@ func (a *app) fmCard(c *ui.Context) {
 					ui.Text(c, "根据你的口味，一首接一首，不停推荐").FontSize(13.5).TextColor(white.Alpha(0.75))
 					ui.Row(c).Margin(18, 0, 0, 0).Children(func() {
 						label := "开始收听"
-						if a.radioStarting != "" && strings.HasPrefix(a.radioStarting, "fm:") {
+						if a.selection == a.pl.Selection() && strings.HasPrefix(a.radioStarting, "fm:") {
 							label = "正在调频…"
 						}
 						if pillButton(c.Key("start"), iconPlay, label, white, ui.Hex("#1d1d1f")).Clicked() {
@@ -456,7 +530,7 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 			label = "登录后开启"
 		case on:
 			label = "正在播放"
-		case a.radioStarting == heartRadio:
+		case a.selection == a.pl.Selection() && a.radioStarting == heartRadio:
 			label = "正在开启…"
 		}
 		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {

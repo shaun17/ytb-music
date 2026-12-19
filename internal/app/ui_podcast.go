@@ -463,7 +463,7 @@ func (a *app) podcastCard(c *ui.Context, pod *ytm.Podcast) {
 		sub = pod.DJ.Nickname
 	}
 	id := pod.ID
-	if a.coverCard(c, pod.Name, pod.PicURL, pod.PlayCount, sub, func() { a.playPodcast(id) }) {
+	if a.coverCard(c, "", pod.Name, pod.PicURL, pod.PlayCount, sub, func() { a.playPodcast(id) }) {
 		a.open(route{page: pagePodcast, id: id})
 	}
 }

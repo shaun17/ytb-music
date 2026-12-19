@@ -30,8 +30,9 @@ func (a *app) loadAlbum(id string) {
 		return
 	}
 	d.loading, d.err = true, ""
+	fetch := albumDetail
 	go func() {
-		al, err := albumDetail(id)
+		al, err := fetch(id)
 		a.post(func() {
 			d.loading = false
 			if err != nil {
@@ -108,7 +109,8 @@ func (a *app) albumGrid(c *ui.Context, albums []ytm.AlbumProfile) {
 // and the year it came out.
 func (a *app) albumCard(c *ui.Context, al *ytm.AlbumProfile) {
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(al.Name)
+	// From the top, as coverCard: a grid stretches the cards of a row.
+	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(al.Name)
 	hovered := card.Hovered()
 	card.Children(func() {
 		art := ui.Box(c).AspectRatio(1).Radius(10)

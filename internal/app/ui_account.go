@@ -50,23 +50,41 @@ func (a *app) preparePremium() {
 
 // signedIn shows what is personal to prof, or to nobody.
 func (a *app) signedIn(prof *ytm.Profile) {
+	changed := a.homeSignedIn != ytm.SignedIn() || a.profile != nil && (prof == nil || a.profile.UserID != prof.UserID)
 	a.profile = prof
+	if changed {
+		a.featured, a.homeAlbums, a.daily, a.charts, a.discover, a.moods = nil, nil, nil, nil, nil, nil
+		a.regions, a.scrollY = nil, nil
+		a.pageScroll.Y = 0
+		a.pl.BeginSelection()
+		a.accountGen++
+		a.startingPl, a.radioStarting = "", ""
+		a.loadingPl = map[string]bool{}
+		a.playlists = map[string]*ytm.Playlist{}
+		a.plErr = map[string]string{}
+		a.homeAt = time.Time{}
+		a.homeLoading = false
+	}
+	if a.cachedHome != nil {
+		if !changed {
+			a.restoreHome(a.cachedHome)
+		}
+		a.cachedHome = nil
+	}
 	a.preparePremium()
 	// Playback picks up where it was left, once the session that lets
 	// the listener play their songs is back.
 	a.restoreSession()
-	a.mine, a.saved, a.recPlaylists, a.liked = nil, nil, nil, nil
+	a.mine, a.saved, a.liked = nil, nil, nil
 	a.likedPrograms, a.askedPrograms = nil, nil
 	// What the listener may play, and follows, changed: load the pages
 	// again.
-	a.playlists = map[string]*ytm.Playlist{}
-	a.plErr = map[string]string{}
 	a.artists, a.albums, a.users, a.podcasts = map[string]*artistData{}, map[string]*albumData{}, map[string]*userData{}, map[string]*podcastData{}
 	a.podcastTab = &podcastTab{}
 	a.searches = map[route]*searchData{}
 	a.load(a.route)
 	// Loaded for whoever listens already, as boot does, it stays.
-	if a.homeSignedIn != ytm.SignedIn() || !a.homeLoading && a.homeAt.IsZero() {
+	if changed || !a.homeLoading && a.homeAt.IsZero() {
 		a.loadHome()
 	}
 	if prof == nil {

@@ -20,8 +20,10 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		tracks[i] = ytm.Track{ID: fmt.Sprint(i + 1), Name: fmt.Sprintf("曲目%d", i+1)}
 	}
 	a.playlists["42"] = &ytm.Playlist{ID: "42", Name: "飙升榜", Tracks: tracks}
+	d := &regionData{chartsAt: time.Now(), playlistsAt: time.Now()}
+	a.regions = map[string]*regionData{"JP": d}
 	for i := range 40 {
-		a.charts = append(a.charts, ytm.Playlist{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("榜单%d", i+1)})
+		d.charts = append(d.charts, ytm.Playlist{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("榜单%d", i+1)})
 	}
 	a.pl.Cue([]ytm.Track{{ID: "9999", Name: "一张相片"}})
 	tt := ui.NewTester(a.view, 1200, 800)

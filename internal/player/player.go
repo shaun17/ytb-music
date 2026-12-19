@@ -37,12 +37,14 @@ type Player struct {
 	// plays changed.
 	Changed func()
 
-	queue   []ytm.Track
-	order   []int // the queue's indices in play order: shuffled or not
-	at      int   // where in order the current track is, -1 for none
-	shuffle bool
-	repeat  RepeatMode
-	volume  float64
+	playlistID string
+	selection  uint64
+	queue      []ytm.Track
+	order      []int // the queue's indices in play order: shuffled or not
+	at         int   // where in order the current track is, -1 for none
+	shuffle    bool
+	repeat     RepeatMode
+	volume     float64
 
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
@@ -149,14 +151,36 @@ func (p *Player) ended() {
 		p.sync()
 		return
 	}
-	p.Next()
+	p.next()
 }
 
 // PlayQueue replaces the queue with tracks and plays the one at start.
 func (p *Player) PlayQueue(tracks []ytm.Track, start int) {
+	p.PlayPlaylist("", tracks, start)
+}
+
+// PlaylistID identifies the playlist that supplied the queue, even when
+// several playlists start with the same song.
+func (p *Player) PlaylistID() string { return p.playlistID }
+
+// BeginSelection supersedes any deferred request for a queue. The caller
+// checks Selection before starting playback once the tracks arrive.
+func (p *Player) BeginSelection() uint64 {
+	p.selection++
+	return p.selection
+}
+
+// Selection changes on listener actions, not as playback advances on its own.
+func (p *Player) Selection() uint64 { return p.selection }
+
+// PlayPlaylist replaces the queue and remembers its source. An empty ID
+// denotes tracks from a search, album or another non-playlist source.
+func (p *Player) PlayPlaylist(id string, tracks []ytm.Track, start int) {
 	if len(tracks) == 0 {
 		return
 	}
+	p.BeginSelection()
+	p.playlistID = id
 	p.endRadio()
 	start = min(max(start, 0), len(tracks)-1)
 	p.queue = append([]ytm.Track(nil), tracks...)
@@ -201,6 +225,8 @@ func (p *Player) RadioFrom(name string, tracks []ytm.Track, feed func(got func([
 // AttachRadio makes the queue the radio name's, which feed goes on with,
 // as after restoring a session that played it.
 func (p *Player) AttachRadio(name string, feed func(got func([]ytm.Track))) {
+	p.BeginSelection()
+	p.playlistID = ""
 	p.endRadio()
 	p.radio, p.feed = name, feed
 	p.refill()
@@ -410,6 +436,11 @@ func (p *Player) OpenAudio() (Audio, error) {
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
 
 func (p *Player) Next() {
+	p.BeginSelection()
+	p.next()
+}
+
+func (p *Player) next() {
 	if len(p.order) == 0 {
 		return
 	}
@@ -429,6 +460,7 @@ func (p *Player) Next() {
 // once a few seconds in, going back to its start only kept the listener
 // pressing twice.
 func (p *Player) Prev() {
+	p.BeginSelection()
 	if len(p.order) == 0 {
 		return
 	}
@@ -441,6 +473,7 @@ func (p *Player) Prev() {
 
 // Jump plays the queue's track i.
 func (p *Player) Jump(i int) {
+	p.BeginSelection()
 	for k, v := range p.order {
 		if v == i {
 			p.load(k)
@@ -451,6 +484,7 @@ func (p *Player) Jump(i int) {
 
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
+	p.BeginSelection()
 	if p.out == nil {
 		switch {
 		case p.loading:
@@ -758,13 +792,14 @@ func (p *Player) Swap(t ytm.Track) {
 
 // Session is where playback was left, to pick up again.
 type Session struct {
-	Queue    []ytm.Track `json:"queue"`
-	Order    []int       `json:"order"`
-	At       int         `json:"at"`
-	Shuffle  bool        `json:"shuffle"`
-	Repeat   RepeatMode  `json:"repeat"`
-	Position int64       `json:"position"` // milliseconds
-	Radio    string      `json:"radio,omitempty"`
+	PlaylistID string      `json:"playlistId,omitempty"`
+	Queue      []ytm.Track `json:"queue"`
+	Order      []int       `json:"order"`
+	At         int         `json:"at"`
+	Shuffle    bool        `json:"shuffle"`
+	Repeat     RepeatMode  `json:"repeat"`
+	Position   int64       `json:"position"` // milliseconds
+	Radio      string      `json:"radio,omitempty"`
 }
 
 // Session returns where playback is, or false with nothing queued.
@@ -773,13 +808,14 @@ func (p *Player) Session() (Session, bool) {
 		return Session{}, false
 	}
 	return Session{
-		Queue:    p.queue,
-		Order:    p.order,
-		At:       p.at,
-		Shuffle:  p.shuffle,
-		Repeat:   p.repeat,
-		Position: p.Position().Milliseconds(),
-		Radio:    p.radio,
+		PlaylistID: p.playlistID,
+		Queue:      p.queue,
+		Order:      p.order,
+		At:         p.at,
+		Shuffle:    p.shuffle,
+		Repeat:     p.repeat,
+		Position:   p.Position().Milliseconds(),
+		Radio:      p.radio,
 	}, true
 }
 
@@ -797,6 +833,7 @@ func (p *Player) Restore(s Session) {
 		}
 		seen[i] = true
 	}
+	p.playlistID = s.PlaylistID
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
 	p.loadSkipping(s.At, 0, false, time.Duration(s.Position)*time.Millisecond)

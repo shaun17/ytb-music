@@ -55,9 +55,12 @@ func (a *app) setMenu() {
 			{Role: mygo.RoleSelectAll, Label: "全选"},
 		}},
 		{Label: "控制", Submenu: []*mygo.MenuItem{
+			// Space and ⌘← ⌘→ are the window's (shortcuts), not these
+			// items': a menu's keys come before the text field that has the
+			// focus, which moves its caret with them.
 			{Label: "播放/暂停", Click: run(func() { a.pl.TogglePlay() })},
-			{Label: "下一首", Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.pl.Next() })},
-			{Label: "上一首", Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.pl.Prev() })},
+			{Label: "下一首", Click: run(func() { a.pl.Next() })},
+			{Label: "上一首", Click: run(func() { a.pl.Prev() })},
 			mygo.Separator(),
 			{Label: "喜欢/取消喜欢", Accelerator: "CmdOrCtrl+D", Click: run(a.likeCurrent)},
 			mygo.Separator(),

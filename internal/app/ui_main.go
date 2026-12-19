@@ -86,6 +86,10 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	// The songs either side, as in Music, but for a focused text field,
+	// whose caret they take to the start or the end of the line.
+	c.OnShortcut(ui.Cmd, ui.KeyLeft, a.pl.Prev)
+	c.OnShortcut(ui.Cmd, ui.KeyRight, a.pl.Next)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
 		a.nowPlaying = false
 		a.searchBox.Focus(c)
@@ -134,6 +138,8 @@ func (a *app) load(r route) {
 	switch r.page {
 	case pageHome:
 		a.freshenHome()
+	case pageCharts:
+		a.loadRegion(regions[a.selectedRegion()].code)
 	case pagePlaylist:
 		a.loadPlaylist(r.id, false)
 	case pageSearch:
@@ -210,7 +216,7 @@ func (a *app) sidebar(c *ui.Context) {
 
 func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
 	p := a.pal
-	selected := a.route.page == r.page && !a.nowPlaying
+	selected := (a.route.page == r.page || a.route.page == pageShelf && r.page == pageHome) && !a.nowPlaying
 	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
 	bg := ui.Transparent
 	switch {
@@ -329,16 +335,29 @@ func (a *app) pageTop(c *ui.Context) {
 }
 
 func (a *app) content(c *ui.Context) {
-	// A new page starts at its top. Not as it is opened: a control in a
-	// list, as a page's tabs in its header, opens it as the list builds.
+	// Save offsets at the page boundary. A button can still be building
+	// the previous page when it requests navigation.
 	if a.scrolled != a.route {
-		a.trackList, a.pageScroll, a.scrolled = ui.ListState{}, ui.ScrollState{}, a.route
+		if a.scrolled.page == pageHome || a.scrolled.page == pageShelf || a.scrolled.page == pageCharts {
+			if a.scrollY == nil {
+				a.scrollY = map[route]float32{}
+			}
+			a.scrollY[a.scrolled] = a.pageScroll.Y
+		}
+		if a.pageShown {
+			a.turned, a.turnedAt = a.scrolled, c.Now()
+		}
+		a.trackList, a.pageScroll, a.scrolled = ui.ListState{}, ui.ScrollState{Y: a.scrollY[a.route]}, a.route
 	}
+	a.pageShown = true
+	a.dropTurned(c)
 	// Pages mark where their content is, as they scroll.
 	a.underTop, a.underBottom = false, false
 	switch a.route.page {
 	case pageHome:
 		a.homePage(c)
+	case pageShelf:
+		a.shelfPage(c)
 	case pageDaily:
 		a.dailyPage(c)
 	case pageCharts:
@@ -376,117 +395,53 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 
 // Loading what the pages show.
 
-func (a *app) loadHome() {
-	a.homeGen++
-	gen := a.homeGen
-	a.homeLoading, a.homeErr = true, ""
-	signedIn := ytm.SignedIn()
-	a.homeSignedIn = signedIn
-	at := time.Now()
-	// The parts load at once, each shown as it comes: a slow one holds
-	// up none of the others.
-	parts, failed := 3, 0
-	if signedIn {
-		parts++
-	}
-	settle := func(err error) {
-		if gen != a.homeGen {
-			return
-		}
-		if err != nil {
-			failed++
-		}
-		if parts--; parts > 0 {
-			return
-		}
-		a.homeLoading = false
-		if failed > 0 && len(a.featured) == 0 && len(a.charts) == 0 && len(a.daily) == 0 {
-			a.homeErr = "无法连接 YouTube Music，请检查网络"
-			return
-		}
-		a.homeAt = at
-		a.saveHomeCache()
-	}
-	load := func(fetch func() error) {
-		go func() {
-			err := fetch()
-			a.post(func() { settle(err) })
-		}()
-	}
-	load(func() error {
-		// The first page's playlists show while the rest of the feed comes.
-		if first, err := ytm.FeaturedPlaylistsFirst(30); err == nil && len(first) > 0 {
-			a.post(func() {
-				if gen == a.homeGen && len(a.featured) <= len(first) {
-					a.featured = first
-				}
-			})
-		}
-		featured, err := ytm.FeaturedPlaylists(30)
-		a.post(func() {
-			if gen == a.homeGen && err == nil {
-				a.featured = featured
-			}
-		})
-		return err
-	})
-	load(func() error {
-		charts, err := ytm.Charts()
-		a.post(func() {
-			if gen == a.homeGen && err == nil {
-				a.charts = charts
-			}
-		})
-		return err
-	})
-	load(func() error {
-		daily, err := ytm.DailySongs()
-		a.post(func() {
-			if gen == a.homeGen && err == nil {
-				a.daily = daily
-			}
-		})
-		return err
-	})
-	if signedIn {
-		load(func() error {
-			rec, err := ytm.RecommendedPlaylists()
-			a.post(func() {
-				if gen == a.homeGen && err == nil {
-					a.recPlaylists = rec
-				}
-			})
-			return err
-		})
-	}
+func (a *app) waitingFor(id string) bool {
+	return id != "" && a.startingPl == id && a.selection == a.pl.Selection()
 }
 
-// freshenHome loads the home page again once NetEase has picked the day's
-// songs anew since it last did: the app may stay open overnight.
-func (a *app) freshenHome() {
-	if !a.homeLoading && !a.homeAt.IsZero() && dailyRenewed(a.homeAt, time.Now()) {
-		a.loadHome()
+func (a *app) startPlaylist(id string, pl *ytm.Playlist) {
+	a.startingPl = ""
+	if pl == nil {
+		a.toast = "歌单加载失败，请稍后再试"
+		return
 	}
+	at := firstPlayable(pl.Tracks)
+	if len(pl.Tracks) == 0 || !pl.Tracks[at].Playable() {
+		a.toast = "歌单中暂无可播放的歌曲"
+		return
+	}
+	a.pl.PlayPlaylist(id, pl.Tracks, at)
 }
 
-// beijing is NetEase's time, without daylight saving.
-var beijing = time.FixedZone("CST", 8*60*60)
-
-// dailyRenewed reports whether NetEase has picked new daily songs between
-// loaded and now. It does at 6:00, Beijing time.
-func dailyRenewed(loaded, now time.Time) bool {
-	b := now.In(beijing)
-	six := time.Date(b.Year(), b.Month(), b.Day(), 6, 0, 0, 0, beijing)
-	if b.Before(six) {
-		six = six.AddDate(0, 0, -1)
+// The same request can start as a detail view and later become a play
+// request. Decide whether to play when the first page arrives.
+func (a *app) playlistArrived(id string, pl *ytm.Playlist, err error) {
+	if err != nil || pl == nil {
+		delete(a.loadingPl, id)
+		a.plErr[id] = "歌单加载失败"
+		pl = nil
+	} else {
+		a.playlists[id] = pl
 	}
-	return loaded.Before(six)
+	if a.waitingFor(id) {
+		a.startPlaylist(id, pl)
+	}
 }
 
 func (a *app) loadPlaylist(id string, thenPlay bool) {
+	if thenPlay {
+		if a.waitingFor(id) {
+			return
+		}
+		if a.pl.PlaylistID() == id && a.pl.Current() != nil && a.pl.Err() == "" {
+			a.pl.TogglePlay()
+			return
+		}
+		a.selection, a.startingPl, a.radioStarting = a.pl.BeginSelection(), id, ""
+	}
 	if pl := a.playlists[id]; pl != nil {
 		if thenPlay {
-			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			a.startPlaylist(id, pl)
 		}
 		return
 	}
@@ -495,25 +450,24 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 	}
 	a.loadingPl[id] = true
 	delete(a.plErr, id)
+	gen := a.accountGen
 	go func() {
 		pl, token, err := playlistStart(id)
+		n := 0
+		if pl != nil {
+			n = len(pl.Tracks)
+		}
 		a.post(func() {
-			if err != nil {
-				delete(a.loadingPl, id)
-				a.plErr[id] = "歌单加载失败"
-				return
-			}
-			a.playlists[id] = pl
-			if thenPlay {
-				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			if gen == a.accountGen {
+				a.playlistArrived(id, pl, err)
 			}
 		})
-		if err != nil {
+		if err != nil || pl == nil {
 			return
 		}
 		// The rest comes a page at a time, while the first shows, each
 		// page going after the last, and into the queue played from them.
-		for n := len(pl.Tracks); token != "" && n < ytm.PlaylistLimit; {
+		for token != "" && n < ytm.PlaylistLimit {
 			var more []ytm.Track
 			if more, token, err = playlistMore(token); err != nil {
 				break
@@ -526,7 +480,9 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 				from := pl.Tracks
 				pl.Tracks = append(slices.Clip(from), more...)
 				pl.TrackCount = max(pl.TrackCount, len(pl.Tracks))
-				a.pl.Extend(from, more)
+				if a.pl.PlaylistID() == id {
+					a.pl.Extend(from, more)
+				}
 			})
 		}
 		a.post(func() {

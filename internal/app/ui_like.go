@@ -54,9 +54,13 @@ func (a *app) toggleLike(tr *ytm.Track) {
 	}
 	id, like := tr.ID, !a.liked[tr.ID]
 	a.setLiked(id, like)
+	send, gen := likeSong, a.accountGen
 	go func() {
-		err := likeSong(id, like)
+		err := send(id, like)
 		a.post(func() {
+			if gen != a.accountGen {
+				return
+			}
 			if err != nil {
 				a.setLiked(id, !like)
 				a.toast = "操作失败，请稍后再试"
@@ -78,9 +82,13 @@ func (a *app) toggleLike(tr *ytm.Track) {
 func (a *app) toggleProgramLike(id string) {
 	like := !a.likedPrograms[id]
 	a.setProgramLiked(id, like)
+	send, gen := likeProgram, a.accountGen
 	go func() {
-		err := likeProgram(id, like)
+		err := send(id, like)
 		a.post(func() {
+			if gen != a.accountGen {
+				return
+			}
 			if err != nil {
 				a.setProgramLiked(id, !like)
 				a.toast = "操作失败，请稍后再试"
@@ -157,9 +165,9 @@ func (a *app) askProgramLikes(ids []string) {
 	for _, id := range ask {
 		a.askedPrograms[id] = true
 	}
-	uid := a.profile.UserID
+	uid, fetch := a.profile.UserID, programsLiked
 	go func() {
-		liked, _ := programsLiked(ask)
+		liked, _ := fetch(ask)
 		a.post(func() { a.programLikesAnswered(uid, ask, liked) })
 	}()
 }

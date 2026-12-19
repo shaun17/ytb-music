@@ -267,6 +267,12 @@ func (st *barState) group(from, to int) float32 {
 }
 
 func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, minH float32) {
+	eachBar(r, st, n, minH, func(bar ui.Rect) { p.Fill(bar, color, bar.W/2) })
+}
+
+// eachBar calls fn with each of n bars across r, as tall as st's levels
+// and at least minH, centered on r's middle.
+func eachBar(r ui.Rect, st *barState, n int, minH float32, fn func(bar ui.Rect)) {
 	gap := r.W / float32(n) * 0.38
 	w := (r.W - gap*float32(n-1)) / float32(n)
 	per := player.Bands / n
@@ -276,7 +282,7 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, min
 		v = v * v * 1.15
 		h := max(minH, min(r.H, r.H*v))
 		x := r.X + float32(i)*(w+gap)
-		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: w, H: h}, color, w/2)
+		fn(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: w, H: h})
 	}
 }
 

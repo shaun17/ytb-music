@@ -336,14 +336,28 @@ func fillDurations(ts []Track) {
 // Radio returns the songs of a radio started from a track (next, with
 // playlist "RDAMVM"+id), the track first, and a token for more.
 func Radio(id string, token string) (tracks []Track, next string, err error) {
+	return radio(id, "RDAMVM"+id, token)
+}
+
+// MixRadio returns the songs of a mix YouTube Music makes as it plays, as
+// an artist's radio (RDEM…), and a token for more.
+func MixRadio(playlist string, token string) (tracks []Track, next string, err error) {
+	return radio("", playlist, token)
+}
+
+// radio returns the first songs of the radio playlist, from the track id
+// if not empty, or those after token.
+func radio(id, playlist, token string) (tracks []Track, next string, err error) {
 	body := map[string]any{
 		"isAudioOnly":                   true,
 		"enablePersistentPlaylistPanel": true,
 		"tunerSettingValue":             "AUTOMIX_SETTING_NORMAL",
 	}
 	if token == "" {
-		body["videoId"] = id
-		body["playlistId"] = "RDAMVM" + id
+		if id != "" {
+			body["videoId"] = id
+		}
+		body["playlistId"] = playlist
 	} else {
 		body["continuation"] = token
 	}
@@ -353,13 +367,14 @@ func Radio(id string, token string) (tracks []Track, next string, err error) {
 	}
 	tracks, next = parseRadio(resp, id, token == "")
 	if len(tracks) == 0 && token == "" {
-		return nil, "", errors.New("ytm: no radio for this song")
+		return nil, "", errors.New("ytm: no radio for " + playlist)
 	}
 	return tracks, next, nil
 }
 
 // parseRadio reads the songs of a radio, from its first page (with the song
-// it started from first) or from more of it, and the token for more.
+// it started from, id, first, if any) or from more of it, and the token
+// for more.
 func parseRadio(resp any, id string, first bool) (tracks []Track, next string) {
 	var items []any
 	if first {
@@ -373,7 +388,7 @@ func parseRadio(resp any, id string, first bool) (tracks []Track, next string) {
 		items, next = continued(resp)
 	}
 	tracks = tracksOf(items)
-	if first && len(tracks) > 0 && tracks[0].ID != id && tracks[0].VideoID != id {
+	if first && id != "" && len(tracks) > 0 && tracks[0].ID != id && tracks[0].VideoID != id {
 		for i, t := range tracks {
 			if t.ID == id || t.VideoID == id {
 				seed := tracks[i]

@@ -63,7 +63,8 @@ type settings struct {
 	Captions bool `json:"captions"`
 	// CacheMB is how many megabytes the songs kept on disk may take; 0
 	// keeps none.
-	CacheMB int `json:"cacheMB"`
+	CacheMB      int    `json:"cacheMB"`
+	ChartsRegion string `json:"chartsRegion,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
 

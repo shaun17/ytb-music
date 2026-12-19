@@ -14,6 +14,13 @@ import (
 
 // Cue makes tracks the queue, in order, with the first current.
 func (p *Player) Cue(tracks []ytm.Track) {
+	p.CuePlaylist("", tracks)
+}
+
+// CuePlaylist cues an already loaded playlist without fetching any audio.
+func (p *Player) CuePlaylist(id string, tracks []ytm.Track) {
+	p.BeginSelection()
+	p.playlistID = id
 	p.queue = tracks
 	p.order = make([]int, len(tracks))
 	for i := range p.order {
