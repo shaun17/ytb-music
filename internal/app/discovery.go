@@ -191,7 +191,7 @@ func (a *app) loadRegion(code string) {
 }
 
 func (a *app) homeEmpty() bool {
-	return len(a.featured)+len(a.daily)+len(a.charts)+len(a.discover)+len(a.moods) == 0
+	return len(a.featured)+len(a.homeAlbums)+len(a.daily)+len(a.charts)+len(a.discover)+len(a.moods) == 0
 }
 
 func (a *app) loadHome() {
@@ -236,6 +236,14 @@ func (a *app) loadHome() {
 		return func() {
 			if len(lists) > 0 {
 				a.featured = lists
+			}
+		}
+	})
+	load(func() func() {
+		albums, _ := ytm.FeaturedAlbums(30)
+		return func() {
+			if len(albums) > 0 {
+				a.homeAlbums = albums
 			}
 		}
 	})

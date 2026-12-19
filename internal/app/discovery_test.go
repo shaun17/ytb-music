@@ -192,3 +192,40 @@ func TestDiscoveryLanguage(t *testing.T) {
 		t.Fatal("wrong language in Cantonese picks")
 	}
 }
+
+// An album on home, from its shelf as from the shelf's page, opens the
+// album's page rather than the playlist it plays as.
+func TestHomeAlbumOpensAlbum(t *testing.T) {
+	defer func(f func(string) (*ytm.AlbumProfile, error)) { albumDetail = f }(albumDetail)
+	albumDetail = func(id string) (*ytm.AlbumProfile, error) {
+		return &ytm.AlbumProfile{Album: ytm.Album{ID: id, Name: "专辑"}}, nil
+	}
+	a := newTestApp()
+	a.profile = &ytm.Profile{UserID: "A"}
+	a.featured = []ytm.Playlist{{ID: "P", Name: "晨光"}}
+	for i := range 12 {
+		a.homeAlbums = append(a.homeAlbums, ytm.AlbumProfile{Album: ytm.Album{ID: fmt.Sprint("MPREb_", i), Name: fmt.Sprint("专辑 ", i)}})
+	}
+	tt := ui.NewTester(a.view, 1180, 1100)
+	tt.Frame()
+	if err := tt.Click("专辑 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageAlbum, id: "MPREb_1"}) {
+		t.Fatalf("opened %+v from home", a.route)
+	}
+	tt.Key(0, ui.KeyBack)
+	tt.Frame()
+	if err := tt.Click("查看全部 推荐专辑"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("专辑 11"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{page: pageAlbum, id: "MPREb_11"}) {
+		t.Fatalf("opened %+v from the shelf", a.route)
+	}
+}

@@ -96,14 +96,50 @@ func FeaturedPlaylistsFirst(limit int) ([]Playlist, error) {
 	return playlistsOf(first.shelves, limit), nil
 }
 
+// FeaturedAlbums returns up to limit albums YouTube Music features on its
+// home page: its new releases and, for whoever signed in, albums of the
+// artists they listen to.
+func FeaturedAlbums(limit int) ([]AlbumProfile, error) {
+	shs, err := homeShelves()
+	if err != nil {
+		return nil, err
+	}
+	return albumsOf(shs, limit), nil
+}
+
+// albumsOf returns up to limit of the albums on shelves, once each.
+func albumsOf(shs []shelf, limit int) []AlbumProfile {
+	var out []AlbumProfile
+	seen := map[string]bool{}
+	for _, s := range shs {
+		for _, it := range s.Items {
+			kind, v := only(it)
+			if kind != "musicTwoRowItemRenderer" {
+				continue
+			}
+			al, ok := twoRowAlbum(v)
+			if !ok || seen[al.ID] {
+				continue
+			}
+			seen[al.ID] = true
+			out = append(out, al)
+			if limit > 0 && len(out) >= limit {
+				return out
+			}
+		}
+	}
+	return out
+}
+
 // playlistsOf returns up to limit of the playlists on shelves, once each.
+// The albums among them are albumsOf's, though each plays as a playlist.
 func playlistsOf(shs []shelf, limit int) []Playlist {
 	var out []Playlist
 	seen := map[string]bool{}
 	for _, s := range shs {
 		for _, it := range s.Items {
 			kind, v := only(it)
-			if kind != "musicTwoRowItemRenderer" {
+			if kind != "musicTwoRowItemRenderer" || isAlbumPage(browseOf(v)) {
 				continue
 			}
 			p, ok := twoRowPlaylist(v)

@@ -78,6 +78,7 @@ type app struct {
 	dailySpin       spinState // the record on the daily card
 	dailyBars       barState  // the bars on its play button
 	featured        []ytm.Playlist
+	homeAlbums      []ytm.AlbumProfile
 	discover, moods []ytm.Playlist
 	regions         map[string]*regionData
 	scrollY         map[route]float32
@@ -112,10 +113,10 @@ type app struct {
 	turned    route
 	turnedAt  time.Time
 	pageShown bool
-	// homeRows are the playlists each shelf of home showed last, by the
-	// shelf's id ("charts" for the charts): they fly into its page as it
-	// opens.
-	homeRows map[string][]ytm.Playlist
+	// homeRows are the IDs of the cards each shelf of home showed last,
+	// by the shelf's id ("charts" for the charts): they fly into its page
+	// as it opens.
+	homeRows map[string][]string
 	// risen are the cards of the page shown that rose into it, or showed
 	// at once, by ID, since it turned at riseTurn (rising).
 	risen    map[string]risenCard

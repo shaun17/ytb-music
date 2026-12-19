@@ -53,7 +53,7 @@ func (a *app) signedIn(prof *ytm.Profile) {
 	changed := a.homeSignedIn != ytm.SignedIn() || a.profile != nil && (prof == nil || a.profile.UserID != prof.UserID)
 	a.profile = prof
 	if changed {
-		a.featured, a.daily, a.charts, a.discover, a.moods = nil, nil, nil, nil, nil
+		a.featured, a.homeAlbums, a.daily, a.charts, a.discover, a.moods = nil, nil, nil, nil, nil, nil
 		a.regions, a.scrollY = nil, nil
 		a.pageScroll.Y = 0
 		a.pl.BeginSelection()

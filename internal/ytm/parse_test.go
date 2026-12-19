@@ -191,6 +191,22 @@ func TestAlbumPage(t *testing.T) {
 	}
 }
 
+// TestHomeShelves tells home's playlists from its albums. The albums of
+// its new releases showed among the playlists, as the playlists they play
+// as, and a mix made on the fly in neither.
+func TestHomeShelves(t *testing.T) {
+	items, _ := continued(fixture(t, "home_shelves.json"))
+	shs := shelves(items)
+	lists := playlistsOf(shs, 0)
+	if len(lists) != 2 || lists[0].ID != "PLJLwaobNxboOPvaGxA_5JKp4JSLGqavIQ" || lists[1].ID != "PLduwZxZ72L8MSY1awqggDPDatdYc0wW4j" {
+		t.Errorf("playlists: %+v", lists)
+	}
+	albums := albumsOf(shs, 0)
+	if len(albums) != 2 || albums[0].ID != "MPREb_VHBLJTHqyIP" || albums[0].PicURL == "" || albums[0].ArtistNames() != "Olivia Rodrigo" || albums[1].ArtistNames() != "Wale, Summer Walker" {
+		t.Errorf("albums: %+v", albums)
+	}
+}
+
 // TestAlbumPlaylistPage reads an album's playlist through its album. Its
 // own page has songs but no header, so the albums of home's new releases
 // failed to open as "no such playlist".

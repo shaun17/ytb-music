@@ -10,22 +10,67 @@ import (
 	"ytb-music/internal/ytm"
 )
 
+// homeShelf is a row of home, of playlists or, its kind 专辑, of albums,
+// each opening its own page.
 type homeShelf struct {
-	id, title string
-	lists     []ytm.Playlist
+	id, title, kind string
+	lists           []ytm.Playlist
+	albums          []ytm.AlbumProfile
 }
 
+const albumKind = "专辑"
+
 func (a *app) homeShelves() []homeShelf {
-	featured := homeShelf{"featured", "为你推荐", a.featured}
-	discovery := homeShelf{"discover", "发现好音乐", a.discover}
-	mood := homeShelf{"mood", "此刻适合听", a.moods}
+	featured := homeShelf{id: "featured", title: "为你推荐", kind: "歌单", lists: a.featured}
+	albums := homeShelf{id: "albums", title: "推荐专辑", kind: albumKind, albums: a.homeAlbums}
+	discovery := homeShelf{id: "discover", title: "发现好音乐", kind: "歌单", lists: a.discover}
+	mood := homeShelf{id: "mood", title: "此刻适合听", kind: "歌单", lists: a.moods}
 	if a.profile == nil {
 		// The anonymous feed tends to cover a single market. Lead with
 		// the mixed selection, keeping the full YouTube feed one row below.
 		discovery.title, featured.title = "今日精选", "更多精选"
-		return []homeShelf{discovery, featured, mood}
+		return []homeShelf{discovery, featured, albums, mood}
 	}
-	return []homeShelf{featured, discovery, mood}
+	return []homeShelf{featured, albums, discovery, mood}
+}
+
+func (s homeShelf) len() int { return len(s.lists) + len(s.albums) }
+
+// take is the shelf with its first n cards: of playlists, those no shelf
+// above it showed (seen).
+func (s homeShelf) take(seen map[string]bool, n int) homeShelf {
+	if s.kind == albumKind {
+		s.albums = s.albums[:min(n, len(s.albums))]
+	} else {
+		s.lists = takePlaylists(s.lists, seen, n)
+	}
+	return s
+}
+
+func (s homeShelf) ids() []string {
+	ids := playlistIDs(s.lists)
+	for _, al := range s.albums {
+		ids = append(ids, al.ID)
+	}
+	return ids
+}
+
+func playlistIDs(lists []ytm.Playlist) []string {
+	ids := make([]string, len(lists))
+	for i := range lists {
+		ids[i] = lists[i].ID
+	}
+	return ids
+}
+
+// shelfGrid lays out the cards of a shelf in columns, rising into its
+// page (r) as riseCells says.
+func (a *app) shelfGrid(c *ui.Context, r *rising, s homeShelf, columns int) {
+	if s.kind == albumKind {
+		a.riseCells(c, r, s.id, s.ids(), columns, 28, func(c *ui.Context, i int) { a.albumCard(c, &s.albums[i]) })
+		return
+	}
+	a.riseGrid(c, r, s.id, s.lists, columns, 28, a.playlistCard)
 }
 
 func (a *app) moreLink(c *ui.Context, label, action string, open func()) {
@@ -197,36 +242,40 @@ func (r *rising) title(e ui.Element, id string) {
 	}
 }
 
-// riseGrid lays out in columns the cards (card) of lists, those of a
-// shelf of home (shelf) flying between it and the page it opens into. On
-// that page (r), they rise into it, but for those home showed. Those no
-// longer shown, as another region's charts take their place, fade out
-// under those rising.
+// riseGrid lays out in columns the cards (card) of lists, as riseCells
+// says.
 func (a *app) riseGrid(c *ui.Context, r *rising, shelf string, lists []ytm.Playlist, columns int, gapY float32, card func(*ui.Context, *ytm.Playlist)) {
-	var flown []ytm.Playlist
+	a.riseCells(c, r, shelf, playlistIDs(lists), columns, gapY, func(c *ui.Context, i int) { card(c, &lists[i]) })
+}
+
+// riseCells lays out in columns the cards (card) of what ids are, those
+// of a shelf of home (shelf) flying between it and the page it opens
+// into. On that page (r), they rise into it, but for those home showed.
+// Those no longer shown, as another region's charts take their place,
+// fade out under those rising.
+func (a *app) riseCells(c *ui.Context, r *rising, shelf string, ids []string, columns int, gapY float32, card func(*ui.Context, int)) {
+	var flown []string
 	if r != nil && shelf != "" && a.shelfTurning(c) {
 		flown = a.homeRows[shelf]
 	}
 	rose := false
 	ui.Grid(c).Columns(columns).GapX(20).GapY(gapY).Children(func() {
-		for i := range lists {
-			pl := &lists[i]
-			cell := ui.Box(c.Key(pl.ID))
+		for i, id := range ids {
+			cell := ui.Box(c.Key(id))
 			t := ui.ElementTransition{}
 			if shelf != "" {
-				t = shelfFlight(shelfMatch{shelf, pl.ID})
+				t = shelfFlight(shelfMatch{shelf, id})
 			}
 			t.Exit, t.ExitDuration = &ui.Motion{Opacity: 0}, 180*time.Millisecond
 			cell.Transition(t)
 			if r != nil {
-				home := slices.ContainsFunc(flown, func(f ytm.Playlist) bool { return f.ID == pl.ID })
-				rose = r.rise(cell, pl.ID, i/columns+i%columns, home) || rose
+				rose = r.rise(cell, id, i/columns+i%columns, slices.Contains(flown, id)) || rose
 			}
-			cell.Children(func() { card(c, pl) })
+			cell.Children(func() { card(c, i) })
 		}
 	})
 	if rose {
-		r.row += (len(lists) + columns - 1) / columns
+		r.row += (len(ids) + columns - 1) / columns
 	}
 }
 
@@ -273,9 +322,9 @@ func (a *app) homePage(c *ui.Context) {
 		seen := map[string]bool{}
 		charts := takePlaylists(a.charts, seen, cols)
 		if a.homeRows == nil {
-			a.homeRows = map[string][]ytm.Playlist{}
+			a.homeRows = map[string][]string{}
 		}
-		a.homeRows[chartsShelf] = charts
+		a.homeRows[chartsShelf] = playlistIDs(charts)
 		for i, section := range a.homeShelves() {
 			if i == 1 && (len(charts) > 0 || a.homeLoading) {
 				a.shelfHeading(c.Key("top"), "正在流行", "全部榜单", route{page: pageCharts}, chartsShelf)
@@ -285,18 +334,18 @@ func (a *app) homePage(c *ui.Context) {
 					a.chartCardsSkeleton(c, s, cols)
 				}
 			}
-			row := takePlaylists(section.lists, seen, n)
-			a.homeRows[section.id] = row
-			if len(row) == 0 && (!a.homeLoading || len(section.lists) > 0) {
+			row := section.take(seen, n)
+			a.homeRows[section.id] = row.ids()
+			if row.len() == 0 && (!a.homeLoading || section.len() > 0) {
 				continue
 			}
 			action := ""
-			if len(section.lists) > len(row) {
+			if section.len() > row.len() {
 				action = "查看全部"
 			}
 			a.shelfHeading(c.Key("title-"+section.id), section.title, action, route{page: pageShelf, id: section.id}, section.id)
-			if len(row) > 0 {
-				a.riseGrid(c.Key(section.id), nil, section.id, row, n, 28, a.playlistCard)
+			if row.len() > 0 {
+				a.shelfGrid(c.Key(section.id), nil, row, n)
 			} else {
 				a.playlistCardsSkeleton(c.Key(section.id), s, n, 168, false)
 			}
@@ -313,14 +362,14 @@ func (a *app) shelfPage(c *ui.Context) {
 		a.shelfScroll(c, a.route).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 			a.startMark(c)
 			defer a.endMark(c)
-			a.shelfPageHeading(c, section.title, "歌单", section.id)
+			a.shelfPageHeading(c, section.title, section.kind, section.id)
 			switch {
-			case len(section.lists) > 0:
-				a.riseGrid(c, a.rising(c), section.id, section.lists, a.columns(c, 168), 28, a.playlistCard)
+			case section.len() > 0:
+				a.shelfGrid(c, a.rising(c), section, a.columns(c, 168))
 			case a.homeLoading:
 				bones(c, func() { a.playlistCardsSkeleton(c, a.pageShimmer(c), 2*a.columns(c, 168), 168, false) })
 			default:
-				a.retrySection(c, "歌单暂时无法加载", a.loadHome)
+				a.retrySection(c, section.kind+"暂时无法加载", a.loadHome)
 			}
 		})
 		return

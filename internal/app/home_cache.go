@@ -17,16 +17,17 @@ import (
 // trip before the first request.
 
 type homeCache struct {
-	Version  int            `json:"version"`
-	Account  string         `json:"account,omitempty"`
-	Discover []ytm.Playlist `json:"discover,omitempty"`
-	Moods    []ytm.Playlist `json:"moods,omitempty"`
-	At       time.Time      `json:"at"`
-	SignedIn bool           `json:"signedIn"`
-	Featured []ytm.Playlist `json:"featured"`
-	Charts   []cachedChart  `json:"charts"`
-	Daily    []ytm.Track    `json:"daily"`
-	Visitor  string         `json:"visitor,omitempty"`
+	Version  int                `json:"version"`
+	Account  string             `json:"account,omitempty"`
+	Discover []ytm.Playlist     `json:"discover,omitempty"`
+	Moods    []ytm.Playlist     `json:"moods,omitempty"`
+	At       time.Time          `json:"at"`
+	SignedIn bool               `json:"signedIn"`
+	Featured []ytm.Playlist     `json:"featured"`
+	Albums   []ytm.AlbumProfile `json:"albums,omitempty"`
+	Charts   []cachedChart      `json:"charts"`
+	Daily    []ytm.Track        `json:"daily"`
+	Visitor  string             `json:"visitor,omitempty"`
 	// VisitorAt is when the visitorData was fetched.
 	VisitorAt time.Time `json:"visitorAt"`
 }
@@ -85,6 +86,9 @@ func (a *app) restoreHome(hc *homeCache) {
 	if len(a.featured) == 0 {
 		a.featured = hc.Featured
 	}
+	if len(a.homeAlbums) == 0 {
+		a.homeAlbums = hc.Albums
+	}
 	if len(a.daily) == 0 {
 		a.daily = hc.Daily
 	}
@@ -104,7 +108,7 @@ func (a *app) restoreHome(hc *homeCache) {
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Daily: a.daily, Discover: a.discover, Moods: a.moods}
+	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods}
 	if hc.SignedIn {
 		if a.profile == nil || a.profile.UserID == "" {
 			return
