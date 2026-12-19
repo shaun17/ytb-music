@@ -2,12 +2,12 @@
   "name": "YTB Music",
   "identifier": "com.ytbmusic.app",
   "slug": "ytb-music",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "out": "build",
   "macos": {
     "icon": "icon/AppIcon.icon",
     "minimumSystemVersion": "13.0",
-    "signingIdentity": "Developer ID Application: X SOUL LTD (DM5Z8Y9C3V)",
+    "signingIdentity": "Developer ID Application: ren wen (N4TQ2P9B46)",
     "entitlements": "entitlements.plist"
   },
   "linux": {

@@ -5,10 +5,12 @@
 # GitHub release of mygo.json's version, a draft made if there is none,
 # beside the Windows and Linux apps the release workflow builds.
 #
-# Notarization goes through asc, with the App Store Connect API key it
-# keeps (asc auth login).
+# Notarization goes through notarytool, with the credentials the keychain
+# keeps under the profile NOTARY_KEYCHAIN_PROFILE names (xcrun notarytool
+# store-credentials).
 set -eu
 cd "$(dirname "$0")/.."
+: "${NOTARY_KEYCHAIN_PROFILE:?names the notarytool profile to notarize with}"
 
 version=$(python3 -c 'import json; print(json.load(open("mygo.json"))["version"])')
 tag="v$version"
@@ -23,14 +25,20 @@ codesign --verify --deep --strict "$app"
 codesign --display --verbose=2 "$app" 2>&1 | grep -q "Authority=Developer ID Application" ||
 	{ echo "$app is not signed with a Developer ID" >&2; exit 1; }
 
-asc notarization submit --file "$dmg" --wait --timeout 1h
+result=$(xcrun notarytool submit "$dmg" --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" --wait --timeout 1h --output-format json)
+echo "$result"
+echo "$result" | python3 -c 'import json, sys; sys.exit(json.load(sys.stdin)["status"] != "Accepted")' ||
+	{ echo "Apple did not accept $dmg" >&2; exit 1; }
 xcrun stapler staple "$dmg"
 xcrun stapler validate "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+(cd "$(dirname "$dmg")" && shasum -a 256 "$(basename "$dmg")" > "$(basename "$dmg").sha256")
 
 if [ "${1:-}" = "-upload" ]; then
-	gh release view "$tag" > /dev/null 2>&1 ||
-		gh release create "$tag" --draft --title "$tag" --notes ""
-	gh release upload "$tag" "$dmg" --clobber
+	# Named, as gh takes a fork's upstream for its repository.
+	repo=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
+	gh release view "$tag" --repo "$repo" > /dev/null 2>&1 ||
+		gh release create "$tag" --repo "$repo" --draft --verify-tag --title "$tag" --notes ""
+	gh release upload "$tag" "$dmg" "$dmg.sha256" --repo "$repo" --clobber
 fi
 echo "$dmg"
