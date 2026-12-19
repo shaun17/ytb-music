@@ -191,6 +191,27 @@ func TestAlbumPage(t *testing.T) {
 	}
 }
 
+// TestAlbumPlaylistPage reads an album's playlist through its album. Its
+// own page has songs but no header, so the albums of home's new releases
+// failed to open as "no such playlist".
+func TestAlbumPlaylistPage(t *testing.T) {
+	resp := fixture(t, "playlist_album.json")
+	if _, _, err := parsePlaylist(resp, "OLAK5uy_kvczMlvCxnzDYvE193qktOkqreCRaTuYs"); err == nil {
+		t.Fatal("the album's playlist has a header: the fixture no longer shows the bug")
+	}
+	if got := songsAlbum(resp); got != "MPREb_xFH3ZecUgIK" {
+		t.Fatalf("album %q", got)
+	}
+	al, _, err := parseAlbum(fixture(t, "album.json"), "MPREb_QqR6FQPQ76x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := al.playlist("OLAK5uy_vida")
+	if p.ID != "OLAK5uy_vida" || p.Name != "VIDA" || p.Creator.Nickname != "Luis Fonsi" || p.CoverURL == "" || len(p.Tracks) != 3 || p.Tracks[0].Album.Name != "VIDA" {
+		t.Errorf("playlist: %q %q by %q, %d tracks", p.ID, p.Name, p.Creator.Nickname, len(p.Tracks))
+	}
+}
+
 // TestPlaylistPage reads a playlist's header and tracks, a music video
 // without a song of its own staying a video.
 func TestPlaylistPage(t *testing.T) {

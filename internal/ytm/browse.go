@@ -362,7 +362,53 @@ func playlistPage(id string) (*Playlist, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return parsePlaylist(resp, id)
+	p, token, err := parsePlaylist(resp, id)
+	if err == nil {
+		return p, token, nil
+	}
+	// An album's playlist (OLAK5uy_…), as home lists the albums of its
+	// new releases, browses to the album's songs with no header: the
+	// album's own page says what it is.
+	album := songsAlbum(resp)
+	if album == "" {
+		return nil, "", err
+	}
+	if resp, err = browse(album, ""); err != nil {
+		return nil, "", err
+	}
+	al, token, err := parseAlbum(resp, album)
+	if err != nil {
+		return nil, "", err
+	}
+	return al.playlist(id), token, nil
+}
+
+// songsAlbum returns the album the songs of a page are all from, or ""
+// when they are from more than one.
+func songsAlbum(resp any) string {
+	tab, sec := sectionContents(resp)
+	items, _ := trackShelf(append(sec, tab...))
+	album := ""
+	for _, t := range tracksOf(items) {
+		switch {
+		case t.Album.ID == "":
+		case album == "":
+			album = t.Album.ID
+		case t.Album.ID != album:
+			return ""
+		}
+	}
+	return album
+}
+
+// playlist is the album as the playlist it plays as, under that
+// playlist's ID: by the album's artists.
+func (al *AlbumProfile) playlist(id string) *Playlist {
+	p := &Playlist{ID: id, Name: al.Name, CoverURL: al.PicURL, Description: al.Description, TrackCount: al.Size, Tracks: al.Songs}
+	if len(al.Artists) > 0 {
+		p.Creator.UserID, p.Creator.Nickname = al.Artists[0].ID, al.ArtistNames()
+	}
+	return p
 }
 
 // parsePlaylist reads a playlist's page: what it is, its first tracks, and
