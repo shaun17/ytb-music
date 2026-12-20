@@ -2,7 +2,7 @@
   "name": "YTB Music",
   "identifier": "com.ytbmusic.app",
   "slug": "ytb-music",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "out": "build",
   "macos": {
     "icon": "icon/AppIcon.icon",
