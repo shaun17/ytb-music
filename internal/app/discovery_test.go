@@ -315,6 +315,29 @@ func TestHomeRowScrolls(t *testing.T) {
 	at("歌单 9")
 }
 
+// The covers of a row of home are level, whether the names under them take
+// one line or two: the row centered its cards, so the cover over a short
+// name sat lower than those beside it.
+func TestHomeRowCoversLevel(t *testing.T) {
+	a := newTestApp()
+	a.profile = &ytm.Profile{UserID: "A"}
+	const long = "那些年我们一起听过的经典老歌大合集第一辑完整版收藏"
+	a.featured = []ytm.Playlist{{ID: "A", Name: "晨光"}, {ID: "B", Name: "歌单 " + long}}
+	a.homeAlbums = []ytm.AlbumProfile{{Album: ytm.Album{ID: "C", Name: "晚风"}}, {Album: ytm.Album{ID: "D", Name: "专辑 " + long}}}
+	tt := ui.NewTester(a.view, 1180, 1100)
+	tt.Frame()
+	for _, row := range [][2]string{{"晨光", "歌单 " + long}, {"晚风", "专辑 " + long}} {
+		short, ok := tt.Find(row[0])
+		wrapped, found := tt.Find(row[1])
+		if !ok || !found {
+			t.Fatal("missing card")
+		}
+		if d := short.Y - wrapped.Y; d < -0.5 || d > 0.5 {
+			t.Errorf("%s is at %v, the card beside it at %v", row[0], short.Y, wrapped.Y)
+		}
+	}
+}
+
 // A touchpad's scrolling over a row keeps to the way it began: fingers
 // going up and down drifted sideways enough to scroll the row, which took
 // the scrolling from home, so home stalled and the row shook.

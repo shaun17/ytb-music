@@ -162,7 +162,9 @@ func (a *app) shelfRow(c *ui.Context, shelf string, ids []string, pg rowPager, c
 	wrap := ui.Box(c).Margin(-top, -pagePad, -bottom, -pagePad)
 	hovered := wrap.Hovered()
 	wrap.Children(func() {
-		ui.ScrollHorizontal(c).TrackScroll(pg.st).ScrollSnap(ui.SnapMandatory).Scrollbars(false).Gap(rowGap).
+		// From the top, for the covers to be level: a card whose name takes
+		// two lines is taller than those beside it.
+		ui.ScrollHorizontal(c).TrackScroll(pg.st).ScrollSnap(ui.SnapMandatory).Scrollbars(false).Gap(rowGap).AlignItems(ui.Start).
 			Padding(top, pagePad, bottom, pagePad).HandleInput(a.rowInput(pg)).Children(func() {
 			if from > 0 {
 				ui.Box(c.Key("before")).Width(float32(from)*pg.step - rowGap).Shrink(0)
