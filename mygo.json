@@ -2,8 +2,12 @@
   "name": "YTB Music",
   "identifier": "com.ytbmusic.app",
   "slug": "ytb-music",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "out": "build",
+  "updates": {
+    "publicKey": "jWXNFxpt9BjVvnp+K86gdPuXQSVDphY3rG9zQK/h17c=",
+    "github": "shaun17/ytb-music"
+  },
   "macos": {
     "icon": "icon/AppIcon.icon",
     "minimumSystemVersion": "13.0",
