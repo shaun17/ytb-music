@@ -54,7 +54,7 @@ func TestM4ASeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.SampleRate() != 44100 || s.Len()*2 != int64(len(ref)) {
+	if s.SampleRate() != outputRate || s.Len()*2 != int64(len(ref)) {
 		t.Fatalf("%d Hz, %d frames, though %d decode", s.SampleRate(), s.Len(), len(ref)/2)
 	}
 	buf := make([]float32, 4096)
@@ -196,7 +196,7 @@ func TestSharedStream(t *testing.T) {
 	defer srv.Close()
 	c := NewCache(t.TempDir(), 1<<30)
 	ref := decodeAll(t, b)
-	ms := int64(len(ref)/2) * 1000 / 44100
+	ms := int64(len(ref)/2) * 1000 / outputRate
 	readAll := func(s stream) []float32 {
 		var got []float32
 		buf := make([]float32, 4096)
