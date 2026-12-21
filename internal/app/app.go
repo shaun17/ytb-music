@@ -244,6 +244,9 @@ func Run() error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
+	if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
+		logCrashes(dir)
+	}
 	a := &app{
 		playlists:  map[string]*ytm.Playlist{},
 		loadingPl:  map[string]bool{},
@@ -258,6 +261,7 @@ func Run() error {
 		queueAt:    -1,
 		cacheUsed:  -1,
 	}
+	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		a.settings.applyAppearance()

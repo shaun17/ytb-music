@@ -49,6 +49,25 @@ func TestStageSparksMenu(t *testing.T) {
 	}
 }
 
+// Two lines at one time, as a duet's are, show one after the other in each
+// style. Both had the time as their key, which the view takes only once:
+// one line took over what the other showed.
+func TestStageLinesAtOneTime(t *testing.T) {
+	for _, st := range stageStyles {
+		a, tt, _ := playingApp()
+		lines := lyrics.Build("[00:10.00]一二三\n[00:10.00]四五六\n[00:20.00]七八九", "", "")
+		if len(lines) != 3 || lines[0].At != lines[1].At {
+			t.Fatalf("lines %+v", lines)
+		}
+		a.pl.SetLyrics(lines)
+		a.settings.StageStyle = st.id
+		a.nowPlaying, a.npPane = true, paneStage
+		npSettleFrames(tt)
+		a.pl.Hold(10100 * time.Millisecond) // the first still going
+		tt.Frame()
+	}
+}
+
 func words(texts ...string) []lyrics.Word {
 	out := make([]lyrics.Word, len(texts))
 	for i, s := range texts {

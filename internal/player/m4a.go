@@ -18,8 +18,8 @@ import (
 )
 
 // m4aStream decodes a song of AAC in MP4, as YouTube serves it, from a
-// download as it comes in, and measures the spectrum of what it decodes,
-// for the visualizers.
+// download as it comes in, at the rate package audio mixes at, and
+// measures the spectrum of what it decodes, for the visualizers.
 type m4aStream struct {
 	dl      *download
 	dec     audio.Decoder
@@ -34,6 +34,7 @@ func openM4AStream(dl *download) (*m4aStream, error) {
 	if err != nil {
 		return nil, err
 	}
+	dec = resample(dec)
 	s := &m4aStream{dl: dl, dec: dec, drop: dl.Close}
 	s.spec = newSpectrum(dec.SampleRate(), max(dec.Len(), 0))
 	return s, nil

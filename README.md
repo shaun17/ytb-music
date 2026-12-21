@@ -18,7 +18,7 @@ It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoi
 
 From [Releases](https://github.com/shaun17/ytb-music/releases):
 
-- **macOS 13+** (Apple silicon and Intel in one): the `.dmg`, signed with a Developer ID and notarized by Apple
+- **macOS 13+** (Apple silicon and Intel in one): the `.dmg`, signed with a Developer ID and notarized by Apple. From 0.3.0 the app updates itself; from 0.2.x, install the new version once by hand
 
 Only the macOS app is released here. For Windows and Linux, [build it](#building) or get it from upstream, [wishworldbetter/ytb-music](https://github.com/wishworldbetter/ytb-music/releases).
 
@@ -36,6 +36,7 @@ Only the macOS app is released here. For Windows and Linux, [build it](#building
 - Now Playing in Control Center and the media keys, a player in the notch, and the menu bar
 - Picks up the queue and position where you left them
 - Light, dark, or as the system is
+- Updates itself: it looks for a new version once a day and installs it at a click, or in the background if you choose
 
 Podcasts are not supported yet. To import a sign-in from Chrome, Safari and others, allow YTB Music in System Settings › Privacy & Security › Full Disk Access.
 
@@ -55,9 +56,11 @@ The app makes the screenshots itself: run with `NM_SHOTS=<dir> NM_SCENE=readme`,
 ## Releasing
 
 1. Bump `version` in `mygo.json` and `CHANGELOG.md`, commit, and push its tag (such as `v0.2.0`)
-2. On a Mac, `NOTARY_KEYCHAIN_PROFILE=<profile> scripts/release-mac.sh -upload` builds the universal app (Apple silicon and Intel), signs it with the Developer ID, has Apple notarize it through `notarytool`, staples the ticket, and adds it to a draft release with its SHA-256
+2. On a Mac, `NOTARY_KEYCHAIN_PROFILE=<profile> scripts/release-mac.sh -upload` builds the universal app (Apple silicon and Intel), signs it with the Developer ID, has Apple notarize it through `notarytool`, staples the ticket, and adds it to a draft release with its SHA-256 and the files installed apps update from
 3. Where the repository has GitHub Actions on, pushing the tag also builds the Windows (installers) and Linux (.deb, tar.gz) apps into the same draft
-4. Review the draft and publish it
+4. Review the draft and publish it. Once it is the latest release, installed apps find it within a day
+
+Updates are signed with the private key `go tool mygo keygen` makes, kept in `~/Library/Application Support/mygo/update-keys/mygo-update.key`; `mygo.json` has the public one. Keep it out of the repository and back it up: without it, installed apps never get another update. Every latest release needs its `update-darwin-universal.json`, or apps fail to check for updates.
 
 ## How it works
 

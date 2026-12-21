@@ -18,7 +18,7 @@
 
 在 [Releases](https://github.com/shaun17/ytb-music/releases) 下载：
 
-- **macOS 13+**（Apple 芯片与 Intel 通用）：`.dmg`，已用 Developer ID 签名并经 Apple 公证
+- **macOS 13+**（Apple 芯片与 Intel 通用）：`.dmg`，已用 Developer ID 签名并经 Apple 公证。从 0.3.0 起可以在 App 内更新；0.2.x 需要手动装一次新版
 
 这里只发布 macOS 版。Windows 与 Linux 版可以自行[构建](#构建)，或到上游 [wishworldbetter/ytb-music](https://github.com/wishworldbetter/ytb-music/releases) 下载。
 
@@ -36,6 +36,7 @@
 - 控制中心「正在播放」与媒体键、刘海播放器、菜单栏
 - 退出后再打开，从上次的播放队列与进度继续
 - 浅色 / 深色 / 跟随系统
+- 自动更新：每天检查一次新版本，点一下就能安装，也可以设为在后台自动安装
 
 暂不支持播客。从浏览器导入登录时，读取 Chrome、Safari 等的数据需要在「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许 YTB Music。
 
@@ -55,9 +56,11 @@ go test ./...        # 运行测试；LIVE=1 时运行访问 YouTube 的测试
 ## 发布
 
 1. 改 `mygo.json` 的 `version`、`CHANGELOG.md`，提交后推送对应的 tag（如 `v0.2.0`）
-2. 在 Mac 上运行 `NOTARY_KEYCHAIN_PROFILE=<配置名> scripts/release-mac.sh -upload`：编出通用版（Apple 芯片与 Intel），用 Developer ID 签名，经 `notarytool` 交 Apple 公证并钉上票据，连同 SHA-256 校验文件传到 Release 草稿
+2. 在 Mac 上运行 `NOTARY_KEYCHAIN_PROFILE=<配置名> scripts/release-mac.sh -upload`：编出通用版（Apple 芯片与 Intel），用 Developer ID 签名，经 `notarytool` 交 Apple 公证并钉上票据，连同 SHA-256 校验文件与自动更新用的文件传到 Release 草稿
 3. 仓库启用了 GitHub Actions 时，推送 tag 还会编出 Windows（安装包）与 Linux（.deb、tar.gz）版，放进同一个草稿
-4. 检查草稿后发布
+4. 检查草稿后发布。它成为 Latest 后，已安装的 App 会在一天内收到更新
+
+更新包用 `go tool mygo keygen` 生成的私钥签名，保存在 `~/Library/Application Support/mygo/update-keys/mygo-update.key`，公钥写在 `mygo.json` 里。私钥不要放进仓库，务必另外备份：丢了它，已安装的 App 就再也收不到更新。每个 Latest 版本都要带上 `update-darwin-universal.json`，否则 App 检查更新会失败。
 
 ## 实现说明
 
