@@ -403,6 +403,11 @@ func (a *app) dailyStack(c *ui.Context, songs []ytm.Track, fanned bool, out floa
 			Size(recordSize, recordSize).Radius(recordSize/2).Shadow(0, 8, 20, -4, ui.RGBA(0, 0, 0, 0.5)).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				drawRecord(p, r, bitmap(a.art.get(ytm.Sized(songs[0].Album.PicURL, 240), false)), float32(a.dailySpin.angle))
+				// The card's own drawing turns the record; MyGo repaints
+				// between builds only what asks for frames, so this asks too.
+				if a.dailySpin.speed > 0 {
+					p.AnimationFrameRate(dailyRate)
+				}
 			})
 		// The sleeve.
 		sleeve := ui.Box(c.Key("sleeve")).Absolute().Left(sleeveLeft).Top(0).Size(sleeveSize, sleeveSize).Radius(12).
