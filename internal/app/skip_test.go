@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -40,7 +41,8 @@ func TestCmdArrowsInTheSearchField(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyRight)
 	tt.Type("!")
 	tt.Frame()
-	if a.query != "周杰伦 晴天!" {
+	// Elsewhere they are Ctrl+← and Ctrl+→, which move by a word.
+	if runtime.GOOS == "darwin" && a.query != "周杰伦 晴天!" {
 		t.Errorf("typed %q", a.query)
 	}
 	if id := a.pl.Current().ID; id != "1" {
