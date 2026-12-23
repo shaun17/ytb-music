@@ -31,3 +31,19 @@ func (a *app) useUpdater() {
 		}
 	})
 }
+
+// silenceUpdates has updates install without asking, by default: they
+// download in the background and run the next time the app starts. The
+// plugin has it off, and keeps no difference between off and never chosen,
+// so it is turned on once and the listener's choice stands from then on.
+// When the settings can't say it was, it stays as it is, or it would be
+// turned on again at every launch.
+func (a *app) silenceUpdates() {
+	if a.settings.SilentUpdates {
+		return
+	}
+	a.settings.SilentUpdates = true
+	if a.settings.save() == nil {
+		setUpdateDownloads(true)
+	}
+}

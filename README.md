@@ -36,7 +36,7 @@ Only the macOS app is released here. For Windows and Linux, [build it](#building
 - Now Playing in Control Center and the media keys, a player in the notch, and the menu bar
 - Picks up the queue and position where you left them
 - Light, dark, or as the system is
-- Updates itself: it looks for a new version once a day and installs it at a click, or in the background if you choose
+- Updates itself: it looks for a new version once a day, downloads it in the background and runs it the next time you open the app. Settings can have it ask first
 
 Podcasts are not supported yet. To import a sign-in from Chrome, Safari and others, allow YTB Music in System Settings › Privacy & Security › Full Disk Access.
 

@@ -67,6 +67,9 @@ type settings struct {
 	ChartsRegion string `json:"chartsRegion,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// SilentUpdates says installing updates without asking was turned on,
+	// once, as the app does by default (silenceUpdates).
+	SilentUpdates bool `json:"silentUpdates,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }

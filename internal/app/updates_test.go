@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -65,6 +66,35 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 	toggle("自动下载并安装", "在后台下载新版本，下次打开时生效")
 	if !downloads {
 		t.Fatal("didn't turn on installing updates")
+	}
+}
+
+// Installing updates without asking is turned on at the first launch, and
+// stays off at the next ones once the listener turned it off.
+func TestSilentUpdatesByDefault(t *testing.T) {
+	checks, downloads, checked := true, false, 0
+	defer fakeUpdater(&checks, &downloads, &checked)()
+	path := filepath.Join(t.TempDir(), "settings.json")
+	launch := func() {
+		t.Helper()
+		a := newTestApp()
+		a.settings = defaultSettings()
+		if b, err := os.ReadFile(path); err == nil {
+			if err := json.Unmarshal(b, &a.settings); err != nil {
+				t.Fatal(err)
+			}
+		}
+		a.settings.path = path
+		a.silenceUpdates()
+	}
+	launch()
+	if !downloads {
+		t.Fatal("asks before installing updates")
+	}
+	downloads = false
+	launch()
+	if downloads {
+		t.Fatal("turned on again after the listener turned it off")
 	}
 }
 
