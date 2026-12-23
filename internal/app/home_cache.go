@@ -16,8 +16,8 @@ import (
 // visitorData YouTube knows the app by, which would otherwise cost a round
 // trip before the first request.
 
-// homeVersion is of what home.json keeps: 3 since home leaves out Indian
-// music, which an older one may show.
+// homeVersion is of what home.json keeps: an older one, of other charts, is
+// not shown.
 const homeVersion = 3
 
 type homeCache struct {

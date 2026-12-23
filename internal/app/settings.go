@@ -67,6 +67,9 @@ type settings struct {
 	ChartsRegion string `json:"chartsRegion,omitempty"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// HomeHidden are words, separated by commas: home leaves out what has
+	// one in its name (hiddenWords). Empty until the listener writes some.
+	HomeHidden string `json:"homeHidden,omitempty"`
 	// SilentUpdates says installing updates without asking was turned on,
 	// once, as the app does by default (silenceUpdates).
 	SilentUpdates bool `json:"silentUpdates,omitempty"`

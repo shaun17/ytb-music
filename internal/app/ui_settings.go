@@ -216,6 +216,15 @@ func (a *app) settingsView(c *ui.Context) {
 			})
 		})
 
+		group("首页", func() {
+			row("首页不显示", "名称里有这些词的歌单、专辑和歌手不在首页出现；用逗号分隔，留空则全部显示", func() {
+				in := ui.TextInput(c.Key("home-hidden"), &s.HomeHidden).Placeholder("例如：健身，Remix").Label("首页不显示").FontSize(13).Width(180)
+				if in.Changed() {
+					a.changed()
+				}
+			})
+		})
+
 		group("实验性功能", func() {
 			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", func() {
 				if ui.Switch(c.Key("smoke"), &s.Smoke).Label("进度条烟雾特效").Changed() {

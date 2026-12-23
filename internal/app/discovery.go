@@ -1,7 +1,6 @@
 package app
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -91,24 +90,69 @@ func (src editorialSource) relevant(title string) bool {
 	return false
 }
 
-// indianTitle finds the words that name Indian music in a playlist's
-// title. Indonesia's name in Chinese starts with India's.
-var indianTitle = regexp.MustCompile(`(?i)\b(india|indian|desi|bollywood|tollywood|kollywood|hindi|hindustani|carnatic|punjabi|bhangra|tamil|telugu|bhojpuri|haryanvi|marathi|gujarati|kannada|malayalam|bengali)\b|` +
-	`宝莱坞|寶萊塢|印地语|印地語|旁遮普|泰米尔|泰米爾|坦米爾|泰卢固|泰盧固|印度(?:[^尼]|$)`)
-
-// indian reports whether a playlist's title says it is of Indian music,
-// which home leaves out: YouTube's moods and picks mix it in.
-func indian(title string) bool { return indianTitle.MatchString(title) }
-
-// withoutIndian returns lists without those of Indian music.
-func withoutIndian(lists []ytm.Playlist) []ytm.Playlist {
-	var out []ytm.Playlist
-	for _, pl := range lists {
-		if !indian(pl.Name) {
-			out = append(out, pl)
+// hiddenWords are the words of text, which the listener separates with
+// commas, in lower case.
+func hiddenWords(text string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return strings.ContainsRune(",，、;；\n", r) }) {
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
 		}
 	}
 	return out
+}
+
+// hasWord reports whether title has one of words, whatever its case. A
+// word in Latin letters is not found within a longer one: "pop" is in
+// "J-Pop" but not in "Popular".
+func hasWord(title string, words []string) bool {
+	title = strings.ToLower(title)
+	letter := func(b byte) bool { return b >= 'a' && b <= 'z' }
+	for _, w := range words {
+		for from := 0; ; {
+			i := strings.Index(title[from:], w)
+			if i < 0 {
+				break
+			}
+			start, end := from+i, from+i+len(w)
+			if !(start > 0 && letter(title[start-1]) && letter(w[0])) &&
+				!(end < len(title) && letter(title[end]) && letter(w[len(w)-1])) {
+				return true
+			}
+			from = end
+		}
+	}
+	return false
+}
+
+// without returns the items whose name has none of words.
+func without[T any](items []T, words []string, name func(*T) string) []T {
+	if len(words) == 0 {
+		return items
+	}
+	var out []T
+	for i := range items {
+		if !hasWord(name(&items[i]), words) {
+			out = append(out, items[i])
+		}
+	}
+	return out
+}
+
+// hide leaves out of a shelf what its names say the listener chose not to
+// see on home (settings.HomeHidden).
+func (s homeShelf) hide(words []string) homeShelf {
+	s.lists = without(s.lists, words, func(pl *ytm.Playlist) string { return pl.Name })
+	s.albums = without(s.albums, words, func(al *ytm.AlbumProfile) string {
+		name := al.Name
+		for _, ar := range al.Artists {
+			name += "\n" + ar.Name
+		}
+		return name
+	})
+	s.artists = without(s.artists, words, func(ar *ytm.ChartArtist) string { return ar.Name })
+	s.radios = without(s.radios, words, func(r *artistRadio) string { return r.Artist.Name })
+	return s
 }
 
 // Preserve the order within each source regardless of network completion.
@@ -121,7 +165,7 @@ func editorialMix(sources []editorialSource, day int) []ytm.Playlist {
 		wg.Go(func() {
 			lists, _ := ytm.EditorialPlaylists(src.genre, src.query)
 			for _, pl := range lists {
-				if src.relevant(pl.Name) && !indian(pl.Name) {
+				if src.relevant(pl.Name) {
 					pools[i] = append(pools[i], pl)
 				}
 			}
@@ -248,15 +292,14 @@ func (a *app) loadHome() {
 		}()
 	}
 	load(func() func() {
-		if first, _ := ytm.FeaturedPlaylistsFirst(30); len(withoutIndian(first)) > 0 {
+		if first, err := ytm.FeaturedPlaylistsFirst(30); err == nil && len(first) > 0 {
 			a.post(func() {
 				if a.homeGen == gen && len(a.featured) == 0 {
-					a.featured = withoutIndian(first)
+					a.featured = first
 				}
 			})
 		}
 		lists, _ := ytm.FeaturedPlaylists(30)
-		lists = withoutIndian(lists)
 		return func() {
 			if len(lists) > 0 {
 				a.featured = lists
@@ -333,8 +376,7 @@ func (a *app) loadHome() {
 }
 
 // homeRegions are the regions whose charts home mixes. The global chart
-// (ZZ) stays on the charts page: India's listeners outnumber the others',
-// and its artists, whom home's don't listen to, lead it.
+// (ZZ) is on the charts page.
 var homeRegions = []string{"JP", "HK", "TW", "US"}
 
 // mixArtists takes the artists of the regions' charts in turns, the

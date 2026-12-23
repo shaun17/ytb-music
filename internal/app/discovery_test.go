@@ -28,15 +28,22 @@ func TestDiscoveryRotation(t *testing.T) {
 	}
 }
 
-// Home leaves out playlists of Indian music by their titles, but not those
-// whose titles only look alike.
-func TestWithoutIndian(t *testing.T) {
-	for title, want := range map[string]bool{
-		"宝莱坞低保真音乐": true, "Desi Hip Hop Head Bop": true, "印度流行金曲": true, "热门印度": true, "Lofi Hindi": true,
-		"印度尼西亚流行音乐": false, "Desire": false, "Indie Chill": false, "Indiana Jones": false, "日本热门金曲": false,
-	} {
-		if got := indian(title); got != want {
-			t.Errorf("%s: %v", title, got)
+// Home leaves out what has a word the listener hides in its name, whatever
+// its case and the commas between the words, but not a longer word.
+func TestHomeHidden(t *testing.T) {
+	a := newTestApp()
+	a.featured = []ytm.Playlist{{ID: "1", Name: "Party REMIX"}, {ID: "2", Name: "Remixed"}, {ID: "3", Name: "晨间健身歌单"}}
+	a.homeAlbums = []ytm.AlbumProfile{{ID: "4", Name: "Album", Artists: []ytm.Artist{{Name: "Remix"}}}}
+	count := func() (n int) {
+		for _, s := range a.homeShelves() {
+			n += s.len()
+		}
+		return n
+	}
+	for hidden, want := range map[string]int{"": 4, " ，, ": 4, "remix": 2, "健身， remix": 1} {
+		a.settings.HomeHidden = hidden
+		if got := count(); got != want {
+			t.Errorf("hiding %q leaves %d, want %d", hidden, got, want)
 		}
 	}
 }

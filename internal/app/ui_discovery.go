@@ -31,6 +31,17 @@ const (
 // the second (homePage), leading the popular rows, as Spotify's home has
 // them.
 func (a *app) homeShelves() []homeShelf {
+	shelves := a.allHomeShelves()
+	if words := hiddenWords(a.settings.HomeHidden); len(words) > 0 {
+		for i := range shelves {
+			shelves[i] = shelves[i].hide(words)
+		}
+	}
+	return shelves
+}
+
+// allHomeShelves are homeShelves with what the listener hides.
+func (a *app) allHomeShelves() []homeShelf {
 	featured := homeShelf{id: "featured", title: "为你推荐", kind: "歌单", lists: a.featured}
 	albums := homeShelf{id: "albums", title: "推荐专辑", kind: albumKind, albums: a.homeAlbums}
 	discovery := homeShelf{id: "discover", title: "发现好音乐", kind: "歌单", lists: a.discover}
