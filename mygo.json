@@ -2,7 +2,7 @@
   "name": "YTB Music",
   "identifier": "com.ytbmusic.app",
   "slug": "ytb-music",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "out": "build",
   "i18n": {
     "dir": "locales",
