@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // The listener's own playlists: making them, renaming them, deleting them,
@@ -92,11 +93,11 @@ func (a *app) toggleSaved(pl ytm.Playlist) {
 				// Signed out or in as someone else meanwhile.
 			case err != nil:
 				a.setSaved(pl, !save, max(at, 0))
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 			case save:
-				a.toast = "已收藏"
+				a.toast = locales.PlaylistSaved()
 			default:
-				a.toast = "已取消收藏"
+				a.toast = locales.PlaylistUnsaved()
 			}
 		})
 	}()
@@ -186,7 +187,7 @@ func (a *app) submitName() {
 			a.post(func() {
 				if err != nil {
 					a.setPlaylistName(id, old)
-					a.toast = "重命名失败，请稍后再试"
+					a.toast = locales.PlaylistRenameFailed()
 				}
 			})
 		}()
@@ -199,7 +200,7 @@ func (a *app) submitName() {
 		a.post(func() {
 			a.naming.busy = false
 			if err != nil {
-				a.toast = "创建歌单失败，请稍后再试"
+				a.toast = locales.PlaylistCreateFailed()
 				return
 			}
 			a.naming.open = false
@@ -252,11 +253,11 @@ func (a *app) deleteChosen() {
 		a.post(func() {
 			if err != nil {
 				a.mine = slices.Insert(a.mine, min(i, len(a.mine)), pl)
-				a.toast = "删除失败，请稍后再试"
+				a.toast = locales.PlaylistDeleteFailed()
 				return
 			}
 			delete(a.playlists, id)
-			a.toast = "已删除歌单"
+			a.toast = locales.PlaylistDeleted()
 		})
 	}()
 }
@@ -278,11 +279,11 @@ func (a *app) addTo(pid string, tr *ytm.Track) {
 		a.post(func() {
 			switch {
 			case errors.Is(err, ytm.ErrInPlaylist):
-				a.toast = "歌曲已在歌单中"
+				a.toast = locales.PlaylistHasSong()
 			case err != nil:
-				a.toast = "添加失败，请稍后再试"
+				a.toast = locales.PlaylistAddFailed()
 			default:
-				a.toast = "已添加到歌单"
+				a.toast = locales.PlaylistAdded()
 				a.playlistChanged(pid)
 			}
 		})
@@ -307,7 +308,7 @@ func (a *app) removeFrom(pid string, tr *ytm.Track) {
 				if pl != nil && a.playlists[pid] == pl {
 					pl.Tracks = before
 				}
-				a.toast = "移除失败，请稍后再试"
+				a.toast = locales.PlaylistRemoveFailed()
 				return
 			}
 			// The songs listed are right: only the sidebar's covers may
@@ -327,8 +328,8 @@ func (a *app) playlistItems(m *ui.Menu, tr *ytm.Track, pid string) {
 		return
 	}
 	m.Separator()
-	m.Submenu("添加到歌单", func(m *ui.Menu) {
-		if m.Item("新建歌单…").Chosen() {
+	m.Submenu(locales.PlaylistAddTo(), func(m *ui.Menu) {
+		if m.Item(locales.PlaylistNewMenu()).Chosen() {
 			a.newPlaylist(tr)
 		}
 		var to []*ytm.Playlist
@@ -346,7 +347,7 @@ func (a *app) playlistItems(m *ui.Menu, tr *ytm.Track, pid string) {
 			}
 		}
 	})
-	if a.editable(pid) != nil && m.Item("从歌单中移除").Chosen() {
+	if a.editable(pid) != nil && m.Item(locales.PlaylistRemoveFrom()).Chosen() {
 		a.removeFrom(pid, tr)
 	}
 }
@@ -361,20 +362,20 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(16).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		title, action := "新建歌单", "创建"
+		title, action := locales.PlaylistNew(), locales.Create()
 		if d.rename != "" {
-			title, action = "重命名歌单", "保存"
+			title, action = locales.PlaylistRename(), locales.Save()
 		}
 		if d.busy {
-			action = "正在创建…"
+			action = locales.PlaylistCreating()
 		}
 		ui.Text(c, title).FontSize(17).FontWeight(700)
-		in := ui.TextInput(c.Key("name"), &d.name).Placeholder("歌单名称").Label("歌单名称").FontSize(14).AutoFocus()
+		in := ui.TextInput(c.Key("name"), &d.name).Placeholder(locales.PlaylistName()).Label(locales.PlaylistName()).FontSize(14).AutoFocus()
 		if in.Submitted() {
 			a.submitName()
 		}
 		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("cancel"), nil, "取消", p.hover.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("cancel"), nil, locales.Cancel(), p.hover.Over(p.bg), p.text).Clicked() {
 				d.open = false
 			}
 			ok := pillButton(c.Key("ok"), nil, action, p.accent, p.onAccent)
@@ -398,13 +399,13 @@ func (a *app) deletePlaylistDialog(c *ui.Context) {
 		panel.Width(360).Padding(24).Radius(18).Gap(8).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, "删除歌单").FontSize(17).FontWeight(700)
-		ui.Text(c, "确定删除歌单“"+d.name+"”吗？删除后无法恢复。").FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.Text(c, locales.PlaylistDelete()).FontSize(17).FontWeight(700)
+		ui.Text(c, locales.PlaylistDeleteConfirm(d.name)).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("cancel"), nil, "取消", p.hover.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("cancel"), nil, locales.Cancel(), p.hover.Over(p.bg), p.text).Clicked() {
 				d.open = false
 			}
-			if pillButton(c.Key("ok"), nil, "删除", p.accent, p.onAccent).Clicked() {
+			if pillButton(c.Key("ok"), nil, locales.Delete(), p.accent, p.onAccent).Clicked() {
 				a.deleteChosen()
 			}
 		})

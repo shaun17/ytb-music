@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // userDetail and userPlaylists load a user and their playlists from
@@ -52,7 +53,7 @@ func (a *app) loadUser(id string) {
 		a.post(func() {
 			d.loading--
 			if err != nil {
-				d.err = "用户加载失败"
+				d.err = locales.UserFailed()
 				return
 			}
 			d.user = u
@@ -136,7 +137,7 @@ func (a *app) userPage(c *ui.Context) {
 				a.coverFill(c, u.AvatarURL, 600, artistPhotoSize/2)
 			})
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, "用户").FontSize(12).FontWeight(600).TextColor(p.accent)
+				ui.Text(c, locales.User()).FontSize(12).FontWeight(600).TextColor(p.accent)
 				ui.Text(c, u.Nickname).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 				if u.Subscribers != "" {
 					ui.Text(c, u.Subscribers).FontSize(13).TextColor(p.muted)
@@ -146,12 +147,12 @@ func (a *app) userPage(c *ui.Context) {
 				}
 			})
 		})
-		a.section(c, "创建的歌单")
+		a.section(c, locales.UserPlaylists())
 		switch {
 		case d.loading > 0:
 			a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 168), 168, false)
 		case len(d.playlists) == 0:
-			a.empty(c, "暂无公开歌单")
+			a.empty(c, locales.UserPlaylistsNone())
 		default:
 			ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
 				for i := range d.playlists {
@@ -160,9 +161,9 @@ func (a *app) userPage(c *ui.Context) {
 			})
 		}
 		if own && d.podcastsShown {
-			a.section(c, "订阅的播客")
+			a.section(c, locales.UserPodcasts())
 			if len(d.podcasts) == 0 {
-				a.empty(c, "还没有订阅播客")
+				a.empty(c, locales.UserPodcastsNone())
 			}
 			ui.Grid(c).Columns(a.columns(c, 340)).GapX(8).GapY(4).Margin(0, -12).Children(func() {
 				for i := range d.podcasts {
@@ -171,9 +172,9 @@ func (a *app) userPage(c *ui.Context) {
 			})
 		}
 		if own && d.artistsShown {
-			a.section(c, "关注的歌手")
+			a.section(c, locales.UserArtists())
 			if len(d.artists) == 0 {
-				a.empty(c, "还没有关注歌手")
+				a.empty(c, locales.UserArtistsNone())
 			}
 			ui.Grid(c).Columns(a.columns(c, 132)).GapX(20).GapY(28).Children(func() {
 				for i := range d.artists {

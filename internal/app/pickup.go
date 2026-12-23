@@ -1,12 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // Signed in, the listener finds what they played last, on their phone or
@@ -41,11 +41,7 @@ func (a *app) pickUp(uid string) {
 			}
 			a.pl.Restore(player.Session{Queue: songs, Order: order, At: len(songs) - 1})
 			a.picked = pickedUp{id: last.Track.ID, heard: heardAt(last, time.Now())}
-			where := "上次"
-			if d := deviceName(last.Device); d != "" {
-				where = "在" + d + "上"
-			}
-			a.toast = "已接上你" + where + "听的《" + last.Track.Name + "》，按空格键继续"
+			a.toast = locales.PickedUp(deviceKind(last.Device), last.Track.Name)
 		})
 	}()
 }
@@ -83,29 +79,27 @@ func heardAt(p ytm.Play, now time.Time) string {
 	var when string
 	switch {
 	case d < 2*time.Minute:
-		when = "刚刚"
+		when = locales.TimeJustNow()
 	case d < time.Hour:
-		when = fmt.Sprintf("%d分钟前", int(d/time.Minute))
+		when = locales.TimeMinutesAgo(int(d / time.Minute))
 	case d < 24*time.Hour:
-		when = fmt.Sprintf("%d小时前", int(d/time.Hour))
+		when = locales.TimeHoursAgo(int(d / time.Hour))
 	default:
-		when = fmt.Sprintf("%d天前", int(d/(24*time.Hour)))
+		when = locales.TimeDaysAgo(int(d / (24 * time.Hour)))
 	}
-	if where := deviceName(p.Device); where != "" {
-		return when + "在" + where + "上听过"
-	}
-	return when + "听过"
+	return locales.Heard(when, deviceKind(p.Device))
 }
 
-// deviceName names the kind of device NetEase calls os, or "".
-func deviceName(os string) string {
+// deviceKind is the kind of device NetEase calls os, as the messages that
+// name it select it, or "".
+func deviceKind(os string) string {
 	switch os {
 	case "iphone", "android", "ipad", "harmony":
-		return "手机"
+		return "phone"
 	case "osx", "pc", "mac", "windows", "linux":
-		return "电脑"
+		return "computer"
 	case "web":
-		return "网页版"
+		return "web"
 	}
 	return ""
 }

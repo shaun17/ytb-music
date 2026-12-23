@@ -12,6 +12,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 type RepeatMode int
@@ -286,7 +287,7 @@ func (p *Player) refill() {
 		default:
 			// The radio has nothing more: it stops at its end.
 			p.awaiting, p.playing = false, false
-			p.err = "电台暂时没有更多歌曲"
+			p.err = locales.RadioEnded()
 			p.sync()
 		}
 	})
@@ -701,7 +702,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 				switch {
 				case err != ytm.ErrUnavailable:
 				default:
-					p.err = "这首歌暂时无法播放"
+					p.err = locales.SongUnavailable()
 				}
 				// Skip what cannot play, unless nothing in the queue can.
 				if skipped+1 < len(p.order) {

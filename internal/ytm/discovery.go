@@ -2,28 +2,60 @@ package ytm
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
-const discoveryLanguage = "zh-CN"
+// discoveryLanguage is what the titles of charts and editorial playlists
+// are asked for in, apart from Language: the app shows them as they come.
+var discoveryLanguage atomic.Value
+
+// SetDiscoveryLanguage has charts and editorial playlists come in language
+// ("en", "zh-CN"), English unless set.
+func SetDiscoveryLanguage(language string) { discoveryLanguage.Store(language) }
+
+func titleLanguage() string {
+	if l, ok := discoveryLanguage.Load().(string); ok {
+		return l
+	}
+	return "en"
+}
+
+// genreLanguage is what genres are named in here. Their params are the same
+// in every language, so what they lead to can be asked for in another.
+const genreLanguage = "zh-CN"
+
+// trendingTitles and topTitles are parts of the titles of a region's
+// trending chart and of its Top 100 of music videos, in the languages of
+// the app.
+var (
+	trendingTitles  = []string{"Trending", "时下流行", "發燒影片", "人気上昇中"}
+	topTitles       = []string{"Top 100 Music Videos", "百佳", "百大熱門音樂影片", "ミュージック ビデオ トップ 100"}
+	communityTitles = []string{"community", "社区", "社群", "コミュニティ"}
+)
+
+func containsAny(s string, parts []string) bool {
+	return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(s, p) })
+}
 
 // ChartsFor returns the region's charts, or just its trending chart for
 // home. Global charts have no trending list, so prefer the weekly Top 100.
 func ChartsFor(region string, home bool) ([]Playlist, error) {
-	list, err := chartListFor(discoveryLanguage, region, false)
+	list, err := chartListFor(titleLanguage(), region, false)
 	if err != nil {
 		return nil, err
 	}
 	if home {
 		chosen := list[0]
 		for _, p := range list {
-			if strings.Contains(p.Name, "时下流行") || strings.Contains(p.Name, "Trending") {
+			if containsAny(p.Name, trendingTitles) {
 				chosen = p
 				break
 			}
-			if strings.Contains(p.Name, "百佳") || strings.Contains(p.Name, "Top 100 Music Videos") {
+			if containsAny(p.Name, topTitles) {
 				chosen = p
 			}
 		}
@@ -40,7 +72,7 @@ var (
 
 func genres() (map[string]string, error) {
 	return genreCache.get(Region, func() (map[string]string, error) {
-		resp, err := callLocalized("browse", map[string]any{"browseId": "FEmusic_moods_and_genres"}, discoveryLanguage)
+		resp, err := callLocalized("browse", map[string]any{"browseId": "FEmusic_moods_and_genres"}, genreLanguage)
 		if err != nil {
 			return nil, err
 		}
@@ -57,14 +89,16 @@ func genres() (map[string]string, error) {
 	})
 }
 
-// EditorialPlaylists prefers a genre when one is available. Search only
+// EditorialPlaylists prefers a genre, by its title in genreLanguage, when
+// one is available. Search only
 // the editorial stream if the category disappears or has no usable lists.
 func EditorialPlaylists(genre, query string) ([]Playlist, error) {
-	return editorialCache.get(Region+"/"+genre+"/"+query, func() ([]Playlist, error) {
+	language := titleLanguage()
+	return editorialCache.get(language+"/"+Region+"/"+genre+"/"+query, func() ([]Playlist, error) {
 		if genre != "" {
 			catalogue, _ := genres()
 			if params := catalogue[genre]; params != "" {
-				resp, err := callLocalized("browse", map[string]any{"browseId": "FEmusic_moods_and_genres_category", "params": params}, discoveryLanguage)
+				resp, err := callLocalized("browse", map[string]any{"browseId": "FEmusic_moods_and_genres_category", "params": params}, language)
 				if err == nil {
 					tab, _ := sectionContents(resp)
 					if lists := editorialShelves(shelves(tab)); len(lists) > 0 {
@@ -73,7 +107,7 @@ func EditorialPlaylists(genre, query string) ([]Playlist, error) {
 				}
 			}
 		}
-		resp, err := callLocalized("search", map[string]any{"query": query, "params": searchParams[SearchPlaylists][0]}, discoveryLanguage)
+		resp, err := callLocalized("search", map[string]any{"query": query, "params": searchParams[SearchPlaylists][0]}, language)
 		if err != nil {
 			return nil, err
 		}
@@ -98,7 +132,7 @@ func EditorialPlaylists(genre, query string) ([]Playlist, error) {
 func editorialShelves(sections []shelf) []Playlist {
 	var keep []shelf
 	for _, s := range sections {
-		if strings.Contains(s.Title, "社区") || strings.Contains(strings.ToLower(s.Title), "community") {
+		if containsAny(strings.ToLower(s.Title), communityTitles) {
 			continue
 		}
 		keep = append(keep, s)
@@ -124,7 +158,7 @@ type ChartArtist struct {
 // ChartArtists returns the region's chart of artists, the first first,
 // from the same page as ChartsFor.
 func ChartArtists(region string) ([]ChartArtist, error) {
-	page, err := chartPageFor(discoveryLanguage, region, false)
+	page, err := chartPageFor(titleLanguage(), region, false)
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"ytb-music/locales"
 )
 
 // openSettings shows the settings window, opening it the first time.
@@ -18,7 +20,7 @@ func (a *app) openSettings() {
 	}
 	a.measureCache()
 	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:           "设置",
+		Title:           locales.Settings(),
 		Width:           560,
 		Height:          720,
 		MinWidth:        480,
@@ -78,19 +80,19 @@ func (a *app) settingsView(c *ui.Context) {
 		// Only on macOS: elsewhere the icon is always in the notification
 		// area.
 		if runtime.GOOS == "darwin" {
-			group("通用", func() {
-				row("应用图标", "显示在菜单栏时，关闭窗口后可从菜单栏图标打开", func() {
+			group(locales.SetGeneral(), func() {
+				row(locales.SetAppIcon(), locales.SetAppIconHint(), func() {
 					labels := make([]string, len(appIcons))
-					chosen := appIcons[0].label
+					chosen := appIcons[0].label()
 					for i, ic := range appIcons {
-						labels[i] = ic.label
+						labels[i] = ic.label()
 						if ic.id == s.AppIcon {
-							chosen = ic.label
+							chosen = ic.label()
 						}
 					}
-					if ui.Select(c.Key("app-icon"), &chosen, labels).Label("应用图标").Width(150).Changed() {
+					if ui.Select(c.Key("app-icon"), &chosen, labels).Label(locales.SetAppIcon()).Width(176).Changed() {
 						for _, ic := range appIcons {
-							if ic.label == chosen {
+							if ic.label() == chosen {
 								s.AppIcon = ic.id
 							}
 						}
@@ -103,38 +105,38 @@ func (a *app) settingsView(c *ui.Context) {
 
 		// Only on macOS, the one with a notch player.
 		if a.notch != nil {
-			group("刘海播放器", func() {
-				row("显示刘海播放器", "在屏幕顶部的刘海处显示迷你播放器，鼠标悬停即可展开", func() {
-					if ui.Switch(c.Key("notch"), &s.Notch).Label("显示刘海播放器").Changed() {
+			group(locales.SetNotch(), func() {
+				row(locales.SetNotchShow(), locales.SetNotchShowHint(), func() {
+					if ui.Switch(c.Key("notch"), &s.Notch).Label(locales.SetNotchShow()).Changed() {
 						a.changed()
 					}
 				})
-				row("播放时显示实时活动", "在刘海两侧显示封面与音频波形，可能遮挡刘海旁的菜单栏图标", func() {
-					if ui.Switch(c.Key("activity"), &s.NotchActivity).Label("播放时显示实时活动").Disabled(!s.Notch).Changed() {
+				row(locales.SetNotchActivity(), locales.SetNotchActivityHint(), func() {
+					if ui.Switch(c.Key("activity"), &s.NotchActivity).Label(locales.SetNotchActivity()).Disabled(!s.Notch).Changed() {
 						a.changed()
 					}
 				})
-				row("在无刘海的屏幕上常驻显示", "关闭时，将鼠标移至屏幕顶部中央即可唤出，不会遮挡菜单栏", func() {
-					if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label("在无刘海的屏幕上常驻显示").Disabled(!s.Notch).Changed() {
+				row(locales.SetNotchAlways(), locales.SetNotchAlwaysHint(), func() {
+					if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label(locales.SetNotchAlways()).Disabled(!s.Notch).Changed() {
 						a.changed()
 					}
 				})
 			})
 		}
 
-		group("播放", func() {
-			row("音质", "高音质需要 YouTube Music Premium，没有时自动使用标准音质；从下一首歌开始生效", func() {
+		group(locales.SetPlayback(), func() {
+			row(locales.SetQuality(), locales.SetQualityHint(), func() {
 				labels := make([]string, len(qualityLevels))
-				chosen := qualityLevels[0].label
+				chosen := qualityLevels[0].label()
 				for i, q := range qualityLevels {
-					labels[i] = q.label
+					labels[i] = q.label()
 					if q.level == s.Quality {
-						chosen = q.label
+						chosen = q.label()
 					}
 				}
-				if ui.Select(c.Key("quality"), &chosen, labels).Label("音质").Width(150).Changed() {
+				if ui.Select(c.Key("quality"), &chosen, labels).Label(locales.SetQuality()).Width(176).Changed() {
 					for _, q := range qualityLevels {
-						if q.label == chosen {
+						if q.label() == chosen {
 							s.Quality = q.level
 						}
 					}
@@ -142,18 +144,18 @@ func (a *app) settingsView(c *ui.Context) {
 					a.preparePremium()
 				}
 			})
-			row("视频画质", "自动：按实测网速选跟得上的最高画质，最高 1080p", func() {
+			row(locales.SetVideoQuality(), locales.SetVideoQualityHint(), func() {
 				labels := make([]string, len(videoHeights))
-				chosen := videoHeights[0].label
+				chosen := videoHeights[0].label()
 				for i, h := range videoHeights {
-					labels[i] = h.label
+					labels[i] = h.label()
 					if h.height == s.VideoHeight {
-						chosen = h.label
+						chosen = h.label()
 					}
 				}
-				if ui.Select(c.Key("video-height"), &chosen, labels).Label("视频画质").Width(150).Changed() {
+				if ui.Select(c.Key("video-height"), &chosen, labels).Label(locales.SetVideoQuality()).Width(176).Changed() {
 					for _, h := range videoHeights {
-						if h.label == chosen {
+						if h.label() == chosen {
 							s.VideoHeight = h.height
 						}
 					}
@@ -161,8 +163,8 @@ func (a *app) settingsView(c *ui.Context) {
 					a.changeVideoHeight()
 				}
 			})
-			row("音量均衡", "按 YouTube 测得的响度调整每首歌的音量，让歌曲听起来一样响", func() {
-				if ui.Switch(c.Key("normalize"), &s.Normalize).Label("音量均衡").Changed() {
+			row(locales.SetNormalize(), locales.SetNormalizeHint(), func() {
+				if ui.Switch(c.Key("normalize"), &s.Normalize).Label(locales.SetNormalize()).Changed() {
 					a.pl.SetVolume(a.volume)
 					a.changed()
 				}
@@ -170,22 +172,22 @@ func (a *app) settingsView(c *ui.Context) {
 		})
 
 		if a.captionsShown() {
-			group("播客", func() { a.captionSettings(row, c) })
+			group(locales.Podcasts(), func() { a.captionSettings(row, c) })
 		}
 
-		group("缓存", func() {
-			row("歌曲缓存", "听过的歌曲保存在本机，再次播放无需等待，也不耗流量；"+a.cacheUsage(), func() {
+		group(locales.SetCache(), func() {
+			row(locales.SetSongCache(), locales.SetSongCacheHint(a.cacheUsage()), func() {
 				labels := make([]string, len(cacheLimits))
-				chosen := cacheLimits[2].label
+				chosen := cacheLimits[2].label()
 				for i, l := range cacheLimits {
-					labels[i] = l.label
+					labels[i] = l.label()
 					if l.mb == s.CacheMB {
-						chosen = l.label
+						chosen = l.label()
 					}
 				}
-				if ui.Select(c.Key("cache"), &chosen, labels).Label("歌曲缓存").Width(150).Changed() {
+				if ui.Select(c.Key("cache"), &chosen, labels).Label(locales.SetSongCache()).Width(176).Changed() {
 					for _, l := range cacheLimits {
-						if l.label == chosen {
+						if l.label() == chosen {
 							s.CacheMB = l.mb
 						}
 					}
@@ -193,15 +195,15 @@ func (a *app) settingsView(c *ui.Context) {
 					a.applyCacheLimit()
 				}
 			})
-			row("清除缓存", "删除保存在本机的全部歌曲", func() {
-				if ui.Button(c.Key("clear-cache"), "清除").Disabled(a.cacheUsed <= 0).Clicked() {
+			row(locales.SetCacheClear(), locales.SetCacheClearHint(), func() {
+				if ui.Button(c.Key("clear-cache"), locales.SetCacheClearButton()).Disabled(a.cacheUsed <= 0).Clicked() {
 					a.clearCache()
 				}
 			})
 		})
 
-		group("外观", func() {
-			row("外观", "", func() {
+		group(locales.SetAppearance(), func() {
+			row(locales.SetAppearance(), "", func() {
 				modes := []string{"system", "light", "dark"}
 				i := 0
 				for k, m := range modes {
@@ -209,54 +211,54 @@ func (a *app) settingsView(c *ui.Context) {
 						i = k
 					}
 				}
-				if segmented(c.Key("appearance"), &i, "跟随系统", "浅色", "深色") {
+				if segmented(c.Key("appearance"), &i, locales.SetAppearanceSystem(), locales.SetAppearanceLight(), locales.SetAppearanceDark()) {
 					s.Appearance = modes[i]
 					a.changed()
 				}
 			})
 		})
 
-		group("首页", func() {
-			row("首页不显示", "名称里有这些词的歌单、专辑和歌手不在首页出现；用逗号分隔，留空则全部显示", func() {
-				in := ui.TextInput(c.Key("home-hidden"), &s.HomeHidden).Placeholder("例如：健身，Remix").Label("首页不显示").FontSize(13).Width(180)
+		group(locales.SetHome(), func() {
+			row(locales.SetHomeHidden(), locales.SetHomeHiddenHint(), func() {
+				in := ui.TextInput(c.Key("home-hidden"), &s.HomeHidden).Placeholder(locales.SetHomeHiddenExample()).Label(locales.SetHomeHidden()).FontSize(13).Width(180)
 				if in.Changed() {
 					a.changed()
 				}
 			})
 		})
 
-		group("实验性功能", func() {
-			row("进度条烟雾特效", "播放时进度条化作拖着烟雾的光点，随音乐起伏；会多用一些电量", func() {
-				if ui.Switch(c.Key("smoke"), &s.Smoke).Label("进度条烟雾特效").Changed() {
+		group(locales.SetExperiments(), func() {
+			row(locales.SetSmoke(), locales.SetSmokeHint(), func() {
+				if ui.Switch(c.Key("smoke"), &s.Smoke).Label(locales.SetSmoke()).Changed() {
 					a.changed()
 				}
 			})
-			row("烟雾背景", "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量", func() {
-				if ui.Switch(c.Key("fog"), &s.Fog).Label("烟雾背景").Changed() {
+			row(locales.SetFog(), locales.SetFogHint(), func() {
+				if ui.Switch(c.Key("fog"), &s.Fog).Label(locales.SetFog()).Changed() {
 					a.changed()
 				}
 			})
 		})
 
 		if a.profile == nil {
-			group("账号", func() {
-				row("未登录", "登录后可使用你的歌单、喜欢的音乐与个性化推荐", func() {
-					if ui.PrimaryButton(c.Key("login"), "登录 YouTube").Clicked() {
+			group(locales.SetAccount(), func() {
+				row(locales.SetSignedOut(), locales.SetSignedOutHint(), func() {
+					if ui.PrimaryButton(c.Key("login"), locales.SignInYouTube()).Clicked() {
 						a.showMain()
 						a.openLogin()
 					}
 				})
 			})
 		} else {
-			group("账号", func() {
+			group(locales.SetAccount(), func() {
 				prof := a.profile
 				ui.Row(c).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 					a.avatar(c, prof.AvatarURL, 36, p.press)
 					ui.Column(c).Grow(1).Gap(2).Children(func() {
 						ui.Text(c, prof.Nickname).FontSize(13.5).FontWeight(600)
-						ui.Text(c, "已登录 YouTube").FontSize(12).TextColor(p.muted)
+						ui.Text(c, locales.SignedInYouTube()).FontSize(12).TextColor(p.muted)
 					})
-					if ui.Button(c.Key("logout"), "退出登录").Clicked() {
+					if ui.Button(c.Key("logout"), locales.SignOut()).Clicked() {
 						a.signOut()
 					}
 				})
@@ -264,25 +266,25 @@ func (a *app) settingsView(c *ui.Context) {
 		}
 
 		if a.updates {
-			group("更新", func() {
-				desc := "每天检查一次是否有新版本"
+			group(locales.SetUpdates(), func() {
+				desc := locales.SetUpdateChecksHint()
 				if t := lastUpdateCheck(); !t.IsZero() {
-					desc += "；上次检查：" + commentTime(t, time.Now())
+					desc = locales.SetUpdateChecksLast(commentTime(t, time.Now()))
 				}
-				row("自动检查更新", desc, func() {
+				row(locales.SetUpdateChecks(), desc, func() {
 					on := updateChecks()
-					if ui.Switch(c.Key("update-checks"), &on).Label("自动检查更新").Changed() {
+					if ui.Switch(c.Key("update-checks"), &on).Label(locales.SetUpdateChecks()).Changed() {
 						setUpdateChecks(on)
 					}
 				})
-				row("自动下载并安装", "在后台下载新版本，下次打开时生效", func() {
+				row(locales.SetUpdateInstall(), locales.SetUpdateInstallHint(), func() {
 					on := updateDownloads()
-					if ui.Switch(c.Key("update-downloads"), &on).Label("自动下载并安装").Disabled(!updateChecks()).Changed() {
+					if ui.Switch(c.Key("update-downloads"), &on).Label(locales.SetUpdateInstall()).Disabled(!updateChecks()).Changed() {
 						setUpdateDownloads(on)
 					}
 				})
-				row("当前版本 "+mygo.App.Version(), "", func() {
-					if ui.Button(c.Key("check-updates"), "检查更新").Clicked() {
+				row(locales.SetVersion(mygo.App.Version()), "", func() {
+					if ui.Button(c.Key("check-updates"), locales.SetCheckNow()).Clicked() {
 						checkForUpdates()
 					}
 				})

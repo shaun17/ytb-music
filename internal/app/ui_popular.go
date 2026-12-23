@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // The cards of the radios of home's popular shelves, as Spotify's home
@@ -15,7 +16,7 @@ import (
 // rest of it plays it too, or, playing, opens Now Playing.
 func (a *app) radioCard(c *ui.Context, r *artistRadio) {
 	p := a.pal
-	name, title := mixRadio(r), r.Artist.Name+" 电台"
+	name, title := mixRadio(r), locales.RadioOf(r.Artist.Name)
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(title)
 	hovered := card.Hovered()
 	card.Children(func() {
@@ -44,11 +45,11 @@ func (a *app) radioCard(c *ui.Context, r *artistRadio) {
 			ui.Row(c).Absolute().Top(8).Left(8).Padding(2, 7).Radius(999).Gap(4).AlignItems(ui.Center).PassThrough().
 				Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(white).Children(func() {
 				ui.Icon(c, iconRadio).Size(10, 10)
-				ui.Text(c, "电台").FontSize(10.5).FontWeight(600)
+				ui.Text(c, locales.Radio()).FontSize(10.5).FontWeight(600)
 			})
 		})
 		ui.Text(c, title).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
-		ui.Text(c, "风格相近的歌，不停播放").FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
+		ui.Text(c, locales.RadioBlurb()).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
 	})
 	if card.Clicked() {
 		if a.pl.Radio() == name {

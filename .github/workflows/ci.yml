@@ -22,6 +22,11 @@ jobs:
       - name: Install sqlite3, which reads Firefox's cookies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends sqlite3
       - run: go vet ./...
+      - name: Check the catalogs, and that their Go code is generated from them
+        run: |
+          go tool mygo i18n check
+          go tool mygo generate
+          git diff --exit-code locales
       - run: go test ./internal/...
       - name: Compile for Windows too
         run: GOOS=windows go build ./...

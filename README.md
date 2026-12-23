@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A desktop client for YouTube Music, written in Go with [MyGo](https://github.com/egoist/mygo): its interface is drawn natively by MyGo, and neither songs nor music videos start a WebView.
 
-It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic), with its music from YouTube Music. The interface is in Chinese.
+It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic), with its music from YouTube Music. The interface is in English, Simplified and Traditional Chinese, and Japanese, whichever the system prefers, and in English for any other language.
 
 ![Now Playing, with synced lyrics](docs/screenshots/now-playing.webp)
 
@@ -49,7 +49,10 @@ go tool mygo dev     # run in development
 go tool mygo build   # package into build/
 go tool mygo build -platform windows/amd64,linux/amd64   # cross-compile Windows and Linux apps on a Mac
 go test ./...        # run the tests; LIVE=1 also runs those that call YouTube
+go tool mygo generate   # after changing locales/*.json
 ```
+
+The texts are in `locales/`, a file per language; `MYGO_LOCALE=ja go tool mygo dev` runs the app in one of them. A new language also needs what YouTube calls it, in `internal/app/language.go`.
 
 The app makes the screenshots itself: run with `NM_SHOTS=<dir> NM_SCENE=readme`, and it walks through its pages and marks each one (see `internal/app/debug_shots.go`).
 

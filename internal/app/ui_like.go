@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // likes are the songs and episodes the listener likes, which hearts show
@@ -63,7 +64,7 @@ func (a *app) toggleLike(tr *ytm.Track) {
 			}
 			if err != nil {
 				a.setLiked(id, !like)
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 				return
 			}
 			// The liked songs' playlist changed: load it anew when shown.
@@ -91,7 +92,7 @@ func (a *app) toggleProgramLike(id string) {
 			}
 			if err != nil {
 				a.setProgramLiked(id, !like)
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 			}
 		})
 	}()
@@ -117,11 +118,11 @@ func (a *app) likeCurrent() {
 	case a.profile == nil:
 		return // asked to sign in
 	case !a.isLiked(tr):
-		a.toast = "已取消喜欢"
+		a.toast = locales.Unliked()
 	case tr.ProgramID != "":
-		a.toast = "已喜欢这期节目"
+		a.toast = locales.LikedEpisode()
 	default:
-		a.toast = "已添加到我喜欢的音乐"
+		a.toast = locales.LikedSong()
 	}
 }
 
@@ -194,9 +195,9 @@ func (a *app) likeButton(c *ui.Context, tr *ytm.Track, size float32, color ui.Co
 		a.askProgramLikes([]string{tr.ProgramID})
 	}
 	liked := a.isLiked(tr)
-	icon, label := iconHeart, "喜欢"
+	icon, label := iconHeart, locales.Like()
 	if liked {
-		icon, color, label = iconHeartFill, a.pal.accent, "取消喜欢"
+		icon, color, label = iconHeartFill, a.pal.accent, locales.Unlike()
 	}
 	// The burst goes on a wrapper, which the heart's pop does not scale.
 	wrap := ui.Box(c).Center()

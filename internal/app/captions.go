@@ -13,6 +13,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/speech"
+	"ytb-music/locales"
 )
 
 // An episode's captions are written down on the device, as it plays:
@@ -139,7 +140,7 @@ func (a *app) startModelDownload() {
 	}
 	dir, err := modelDir()
 	if err != nil {
-		m.err = "无法保存模型"
+		m.err = locales.CaptionsSaveFailed()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -174,7 +175,7 @@ func (a *app) startModelDownload() {
 				a.syncCaptions()
 			case ctx.Err() != nil:
 			default:
-				m.err = "下载失败，请检查网络后重试"
+				m.err = locales.CaptionsDownloadFailed()
 			}
 		})
 	}()

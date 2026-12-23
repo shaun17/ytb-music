@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"os"
+
 	"github.com/egoist/mygo/ui"
 	"ytb-music/internal/browsercookies"
 	"ytb-music/internal/player"
@@ -19,6 +21,14 @@ func newTestApp() *app {
 	a.pl = player.New(func(func()) {})
 	a.pl.SetVolume(0.5)
 	return a
+}
+
+// Tests find elements by their labels in Chinese, whatever the machine they
+// run on reads; MYGO_LOCALE draws the frames of NM_FRAMES in another.
+func init() {
+	if os.Getenv("MYGO_LOCALE") == "" {
+		os.Setenv("MYGO_LOCALE", "zh-Hans")
+	}
 }
 
 // Tests never read the Chrome of the machine they run on.

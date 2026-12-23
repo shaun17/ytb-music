@@ -10,6 +10,7 @@ import (
 
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // The music video Now Playing shows for a song: a video view of MyGo's,
@@ -149,7 +150,7 @@ func (a *app) chooseVideo(on bool) {
 	if song, ok := a.songOf[tr.ID]; ok {
 		delete(a.songOf, tr.ID)
 		a.pl.Swap(song)
-		a.toast = "已切换到歌曲"
+		a.toast = locales.VideoToSong()
 	}
 }
 
@@ -168,7 +169,7 @@ func (a *app) swapToVideo(tr *ytm.Track) {
 	}
 	a.songOf[mv.ID] = *tr
 	a.pl.Swap(mv)
-	a.toast = "已切换到 MV"
+	a.toast = locales.VideoToVideo()
 }
 
 // playVideoOf opens Now Playing on the video of tr: playing tr first, unless
@@ -192,14 +193,14 @@ func (a *app) videoOnScreen() bool {
 func (a *app) ensureVideo(id string) {
 	v := &a.video
 	if v.unsupported {
-		v.err = "这台电脑暂不支持播放视频"
+		v.err = locales.VideoUnsupported()
 		return
 	}
 	if v.view == nil && a.win != nil {
 		view, err := a.win.NewVideoView()
 		if err != nil {
 			v.unsupported = true
-			v.err = "这台电脑暂不支持播放视频"
+			v.err = locales.VideoUnsupported()
 			return
 		}
 		// The song plays the sound, and the video starts as the song comes
@@ -252,7 +253,7 @@ func (a *app) fetchVideo(id string) {
 			}
 			videoLog("stream found", v.asked)
 			if err != nil || url == "" {
-				v.err = "视频暂时无法播放"
+				v.err = locales.VideoFailed()
 				return
 			}
 			v.url = url
@@ -314,7 +315,7 @@ func (a *app) syncVideo(c *ui.Context) {
 		}
 		if !st.HasFrame || st.Width == 0 {
 			if st.Err != "" {
-				v.err = "视频暂时无法播放"
+				v.err = locales.VideoFailed()
 			}
 			return
 		}
@@ -353,7 +354,7 @@ func (a *app) syncVideo(c *ui.Context) {
 		fmt.Fprintf(os.Stderr, "video: song %.2fs video %.2fs rate=%.2f waiting=%v\n", pos.Seconds(), st.Position.Seconds(), st.Rate, st.Waiting)
 	}
 	if st.Err != "" {
-		v.err = "视频暂时无法播放"
+		v.err = locales.VideoFailed()
 		return
 	}
 	off := st.Position - pos
@@ -423,14 +424,14 @@ func (a *app) videoAspect() float32 {
 // The button in its corner gives it the whole view.
 func (a *app) videoCard(c *ui.Context, art *artwork) {
 	card := ui.Box(c.Key("video-card")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(14).
-		Background(ui.RGB(0, 0, 0)).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55)).Label("视频画面")
+		Background(ui.RGB(0, 0, 0)).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55)).Label(locales.VideoPicture())
 	card.Transition(ui.ElementTransition{Animation: &coverSlide, Enter: &ui.Motion{Scale: 0.9}, Exit: &ui.Motion{Scale: 0.9}})
 	over := card.Hovered()
 	card.Children(func() {
 		a.videoContent(c, art, 14)
 		reveal(ui.Box(c.Key("theater-reveal")).Absolute().Right(10).Bottom(10), over).Children(func() {
 			b := ui.ButtonBase(c.Key("theater")).Size(30, 30).Radius(999).Center().FocusRing(false).
-				Label("影院模式").Tooltip("影院模式")
+				Label(locales.VideoTheater()).Tooltip(locales.VideoTheater())
 			bg := ui.RGBA(0, 0, 0, 0.45)
 			if b.Hovered() {
 				bg = ui.RGBA(0, 0, 0, 0.7)
@@ -459,7 +460,7 @@ func (a *app) videoContent(c *ui.Context, art *artwork, radius float32) {
 	artImage(c, bitmap(art), radius, 1)
 	msg := v.err
 	if msg == "" {
-		msg = "正在载入视频…"
+		msg = locales.VideoLoading()
 	}
 	ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Radius(radius).Background(ui.RGBA(0, 0, 0, 0.55)).Children(func() {
 		ui.Text(c, msg).FontSize(13).FontWeight(600).TextColor(white.Alpha(0.7))
@@ -471,13 +472,13 @@ func (a *app) videoContent(c *ui.Context, art *artwork, radius float32) {
 func (a *app) theater(c *ui.Context, tr *ytm.Track, art *artwork, accent ui.Color, w float32, pointerIn bool) {
 	padX := npSideX(w)
 	reveal(ui.Row(c.Key("theater-bar")).Absolute().Top(topBar(c)).Left(padX).Height(npTabsHeight).Gap(8).AlignItems(ui.Center), pointerIn).Children(func() {
-		if pillButton(c.Key("collapse"), iconShrink, "收起", white.Alpha(0.12), white).Clicked() {
+		if pillButton(c.Key("collapse"), iconShrink, locales.VideoCollapse(), white.Alpha(0.12), white).Clicked() {
 			a.npTheater = false
 		}
 		full := a.win != nil && a.win.IsFullScreen()
-		label := "全屏"
+		label := locales.VideoFullScreen()
 		if full {
-			label = "退出全屏"
+			label = locales.VideoExitFullScreen()
 		}
 		if pillButton(c.Key("fullscreen"), iconScreen, label, white.Alpha(0.12), white).Clicked() && a.win != nil {
 			a.win.SetFullScreen(!full)
@@ -508,7 +509,7 @@ func (a *app) mediaSwitch(c *ui.Context, tr *ytm.Track) {
 		for _, opt := range []struct {
 			label string
 			video bool
-		}{{"歌曲", false}, {"视频", true}} {
+		}{{locales.Song(), false}, {locales.Video(), true}} {
 			b := ui.ButtonBase(c.Key(opt.label)).Padding(4, 14).Radius(999).FocusRing(false).Label(opt.label)
 			bg, fg := ui.Transparent, white.Alpha(0.55)
 			switch {

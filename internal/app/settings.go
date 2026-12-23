@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
+
+	"ytb-music/locales"
 )
 
 // settings are the listener's choices, kept in settings.json in the user
@@ -167,33 +169,39 @@ func (s settings) applyAppearance() {
 	}
 }
 
+// untranslated is a label that reads the same in every language.
+func untranslated(s string) func() string { return func() string { return s } }
+
 // qualityLevels are the stream levels the settings offer, by name.
-var qualityLevels = []struct{ level, label string }{
-	{"standard", "标准（AAC 128k）"},
-	{"exhigh", "高（AAC 256k）"},
+var qualityLevels = []struct {
+	level string
+	label func() string
+}{
+	{"standard", locales.SetQualityStandard},
+	{"exhigh", locales.SetQualityHigh},
 }
 
 // videoHeights are the heights the settings offer a video, 0 for the
 // tallest the network keeps up with.
 var videoHeights = []struct {
 	height int
-	label  string
+	label  func() string
 }{
-	{0, "自动"},
-	{1080, "1080p"},
-	{720, "720p"},
-	{480, "480p"},
-	{360, "360p"},
+	{0, locales.SetAuto},
+	{1080, untranslated("1080p")},
+	{720, untranslated("720p")},
+	{480, untranslated("480p")},
+	{360, untranslated("360p")},
 }
 
 // cacheLimits are the sizes the song cache may take, in megabytes.
 var cacheLimits = []struct {
 	mb    int
-	label string
+	label func() string
 }{
-	{0, "关闭"},
-	{1024, "1 GB"},
-	{2048, "2 GB"},
-	{5120, "5 GB"},
-	{10240, "10 GB"},
+	{0, locales.SetCacheOff},
+	{1024, untranslated("1 GB")},
+	{2048, untranslated("2 GB")},
+	{5120, untranslated("5 GB")},
+	{10240, untranslated("10 GB")},
 }

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"ytb-music/locales"
 )
 
 // The listener's library, signed in: their playlists and those they saved,
@@ -103,7 +105,7 @@ func UserPlaylists(uid string) (made, saved []Playlist, err error) {
 		switch {
 		case pl.ID == likedID:
 			pl.SpecialType = 5
-			pl.Name = "我喜欢的音乐"
+			pl.Name = locales.LikedMusic()
 			mine(&pl, p)
 			made = append([]Playlist{pl}, made...)
 		case p != nil && (pl.Creator.Nickname == p.Nickname || pl.Creator.UserID == p.UserID ||

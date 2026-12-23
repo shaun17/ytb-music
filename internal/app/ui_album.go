@@ -1,13 +1,13 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // albumDetail loads an album from NetEase; tests replace it.
@@ -36,7 +36,7 @@ func (a *app) loadAlbum(id string) {
 		a.post(func() {
 			d.loading = false
 			if err != nil {
-				d.err = "专辑加载失败"
+				d.err = locales.AlbumFailed()
 				return
 			}
 			d.album = al
@@ -66,7 +66,7 @@ func (a *app) albumHeader(c *ui.Context, al *ytm.AlbumProfile) {
 			a.coverFill(c, al.PicURL, 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "专辑").FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, locales.Album()).FontSize(12).FontWeight(600).TextColor(p.accent)
 			ui.Text(c, al.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
 				for i, ar := range al.Artists {
@@ -75,7 +75,7 @@ func (a *app) albumHeader(c *ui.Context, al *ytm.AlbumProfile) {
 					}
 					a.link(c.Key(i), ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
 				}
-				meta := fmt.Sprintf(" · %d 首", len(al.Songs))
+				meta := " · " + locales.SongCount(len(al.Songs))
 				if al.PublishTime > 0 {
 					meta = " · " + time.UnixMilli(al.PublishTime).Format("2006-01-02") + meta
 				}
@@ -85,7 +85,7 @@ func (a *app) albumHeader(c *ui.Context, al *ytm.AlbumProfile) {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if pillButton(c.Key("play"), iconPlay, locales.Play(), p.accent, p.onAccent).Clicked() {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}

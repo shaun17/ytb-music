@@ -8,6 +8,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // Through the quiet parts of a song, its intro, an interlude or its outro,
@@ -143,7 +144,7 @@ func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) 
 		return
 	}
 	card := ui.ButtonBase(c.Key("quiet")).Column().AlignItems(ui.Start).
-		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label("查看评论")
+		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label(locales.CommentsView())
 	place(card)
 	// Each comment rises in on its own as it takes the last one's place.
 	seen := ui.Local(card, "seen", func() string { return "" })
@@ -159,7 +160,7 @@ func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) 
 	card.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(white.Alpha(0.5)).Children(func() {
 			ui.Icon(c, iconComment).Size(14, 14)
-			ui.Text(c, "热评").FontSize(12.5).FontWeight(700).LetterSpacing(0.6)
+			ui.Text(c, locales.CommentsHot()).FontSize(12.5).FontWeight(700).LetterSpacing(0.6)
 		})
 		ui.Text(c, cm.Content).FontSize(size).FontWeight(600).LineHeight(1.5).TextColor(white.Alpha(0.92)).MaxLines(6)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

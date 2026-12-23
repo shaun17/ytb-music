@@ -74,7 +74,7 @@ func TestDiscoveryRegions(t *testing.T) {
 	a.route = route{page: pageCharts}
 	a.regions = map[string]*regionData{}
 	for _, r := range regions {
-		list := ytm.Playlist{ID: r.code, Name: r.title + "热歌"}
+		list := ytm.Playlist{ID: r.code, Name: r.title() + "热歌"}
 		a.playlists[r.code] = &list
 		a.regions[r.code] = &regionData{charts: []ytm.Playlist{list}, chartsAt: time.Now(), playlistsAt: time.Now()}
 	}
@@ -82,7 +82,7 @@ func TestDiscoveryRegions(t *testing.T) {
 	tt.Frame()
 	for _, i := range []int{1, 2, 1} {
 		r := regions[i]
-		if err := tt.Click(r.title); err != nil {
+		if err := tt.Click(r.title()); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()

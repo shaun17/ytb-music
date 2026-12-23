@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // boot signs in with the cookies the web view's store kept from a sign-in
@@ -105,7 +106,7 @@ func (a *app) openLoginWindow() {
 		return
 	}
 	w := mygo.NewWindow(mygo.WindowOptions{
-		Title:     "登录 YouTube",
+		Title:     locales.SignInYouTube(),
 		Width:     500,
 		Height:    720,
 		MinWidth:  400,
@@ -147,7 +148,7 @@ func (a *app) finishLogin(w *mygo.Window) {
 			a.login.open = false
 			a.signedIn(prof)
 			a.pickUp(prof.UserID)
-			a.toast = "已登录：" + prof.Nickname
+			a.toast = locales.SignedInAs(prof.Nickname)
 			w.Close()
 			a.showMain()
 		})
@@ -213,9 +214,9 @@ func (a *app) accountRow(c *ui.Context) {
 	}
 	if a.profile == nil {
 		a.accountOpen = false
-		b.Label("登录").Children(func() {
+		b.Label(locales.SignIn()).Children(func() {
 			defaultAvatar(c, accountAvatar, p)
-			lines("登录", "同步你的歌单和收藏")
+			lines(locales.SignIn(), locales.SignInHint())
 		})
 		if b.Clicked() {
 			a.openLogin()
@@ -263,7 +264,7 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
 		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label("账户").TransformOrigin(0.5, 1).
+			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(locales.Account()).TransformOrigin(0.5, 1).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.96, Y: 4}, Exit: &ui.Motion{Scale: 0.98}})
 		if w := row.Bounds().W; w > 0 {
 			panel.Width(w)
@@ -272,16 +273,16 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘,"
 		}
-		if a.menuItem(c, iconUser, "我的主页", "").AutoFocus().Clicked() {
+		if a.menuItem(c, iconUser, locales.MyPage(), "").AutoFocus().Clicked() {
 			a.accountOpen = false
 			a.open(route{page: pageUser, id: a.profile.UserID})
 		}
-		if a.menuItem(c, iconSettings, "设置…", shortcut).Clicked() {
+		if a.menuItem(c, iconSettings, locales.SettingsMenu(), shortcut).Clicked() {
 			a.accountOpen = false
 			a.openSettings()
 		}
 		ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
-		if a.menuItem(c, iconSignOut, "退出登录", "").Clicked() {
+		if a.menuItem(c, iconSignOut, locales.SignOut(), "").Clicked() {
 			a.accountOpen = false
 			a.signOut()
 		}
@@ -333,7 +334,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []ytm.Playlist, min
 			}
 			ui.Icon(c, arrow).Size(12, 12).TextColor(p.faint)
 		})
-		if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, "新建歌单").Size(26, 26).Radius(6).Clicked() {
+		if mine && iconButton(c.Key("new"), iconPlus, 13, p.faint, locales.PlaylistNew()).Size(26, 26).Radius(6).Clicked() {
 			a.newPlaylist(nil)
 		}
 	})
@@ -357,17 +358,17 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []ytm.Playlist, min
 		switch {
 		case mine && pl.SpecialType != 5:
 			b.ContextMenu(func(m *ui.Menu) {
-				if m.Item("重命名…").Chosen() {
+				if m.Item(locales.PlaylistRenameMenu()).Chosen() {
 					a.startRename(pl)
 				}
 				m.Separator()
-				if m.Item("删除歌单…").Chosen() {
+				if m.Item(locales.PlaylistDeleteMenu()).Chosen() {
 					a.confirmDelete(pl)
 				}
 			})
 		case !mine:
 			b.ContextMenu(func(m *ui.Menu) {
-				if m.Item("取消收藏").Chosen() {
+				if m.Item(locales.PlaylistUnsave()).Chosen() {
 					a.toggleSaved(*pl)
 				}
 			})
