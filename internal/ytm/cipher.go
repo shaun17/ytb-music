@@ -20,10 +20,11 @@ import (
 // The web clients' streams come with their URLs scrambled, as YouTube's
 // player script unscrambles them: the signature ("s", put back as "sig"),
 // and the "n" that a stream serves slowly without. yt-dlp's solver
-// (github.com/yt-dlp/ejs 0.8.0, the Unlicense, with meriyah, ISC, and
+// (github.com/yt-dlp/ejs 0.9.0, the Unlicense, with meriyah, ISC, and
 // astring, MIT) finds the player's function for both, and runs in
 // JavaScriptCore. When YouTube changes its player past what the solver
-// finds, a newer release of these two files does.
+// finds, as LIVE=1 go test -run TestLiveSolver tells, a newer release of
+// these two files does.
 var (
 	//go:embed ejs/yt.solver.lib.min.js
 	ejsLib string
@@ -46,11 +47,25 @@ var solvers struct {
 	mu      sync.Mutex
 	cur     *solver
 	checked time.Time // when the player's version was last asked
+	failed  time.Time // when a solver could not be made, as err says
+	err     error
 }
 
 // playerCheck is how often the player's version is asked: it changes
 // every few days.
 const playerCheck = 6 * time.Hour
+
+// solverRetry is how long a solver that could not be made is not tried
+// again. Each try takes seconds and a few hundred MB of JavaScriptCore's:
+// asked again for every song when the solver fell behind the player, it
+// had the app run out of memory.
+const solverRetry = 30 * time.Minute
+
+// The player's version and its solver, which tests swap.
+var (
+	latestPlayer = playerVersion
+	makeSolver   = newSolver
+)
 
 // PreparePlayer works out the player YouTube serves now, if it hasn't
 // yet, in the background: the first song at "exhigh" would wait seconds
@@ -59,14 +74,18 @@ func PreparePlayer() {
 	go currentSolver()
 }
 
-// currentSolver returns the solver of the player YouTube serves now.
+// currentSolver returns the solver of the player YouTube serves now, or
+// the one it has when the new player's cannot be made.
 func currentSolver() (*solver, error) {
 	solvers.mu.Lock()
 	defer solvers.mu.Unlock()
 	if solvers.cur != nil && time.Since(solvers.checked) < playerCheck {
 		return solvers.cur, nil
 	}
-	id, err := playerVersion()
+	if solvers.cur == nil && solvers.err != nil && time.Since(solvers.failed) < solverRetry {
+		return nil, solvers.err
+	}
+	id, err := latestPlayer()
 	if err != nil {
 		if solvers.cur != nil {
 			return solvers.cur, nil
@@ -77,10 +96,15 @@ func currentSolver() (*solver, error) {
 	if solvers.cur != nil && solvers.cur.id == id {
 		return solvers.cur, nil
 	}
-	s, err := newSolver(id)
+	s, err := makeSolver(id)
 	if err != nil {
+		solvers.failed, solvers.err = time.Now(), err
+		if solvers.cur != nil {
+			return solvers.cur, nil
+		}
 		return nil, err
 	}
+	solvers.err = nil
 	if solvers.cur != nil {
 		solvers.cur.ctx.Close()
 	}
@@ -158,11 +182,16 @@ func newSolver(id string) (*solver, error) {
 }
 
 // preparePlayer has the solver find the player's functions and return the
-// player's code cut down to them.
+// player's code cut down to them. The solver, made for Node, Deno and
+// browsers, is given what it takes from them: structuredClone, with which
+// meriyah copies identifiers and string literals, objects of strings and
+// numbers that JSON copies as well; and require, for meriyah and astring,
+// which its library holds.
 func preparePlayer(js string) (string, error) {
 	player, _ := json.Marshal(js)
-	out, err := jsc.Eval(ejsLib + "\nvar meriyah = lib.meriyah, astring = lib.astring;\n" + ejsCore +
-		"\nvar _out = jsc({type: 'player', player: " + string(player) + ", requests: [], output_preprocessed: true});\n_out.preprocessed_player")
+	out, err := jsc.Eval("var structuredClone = function (v) { return JSON.parse(JSON.stringify(v)); };\n" +
+		ejsLib + "\nvar require = function (name) { return lib.lib[name]; };\n" + ejsCore +
+		"\nvar _out = jsc.default({type: 'player', player: " + string(player) + ", requests: [], output_preprocessed: true});\n_out.preprocessed_player")
 	if err != nil {
 		return "", err
 	}
