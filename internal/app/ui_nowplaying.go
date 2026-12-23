@@ -9,6 +9,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 var white = ui.RGB(255, 255, 255)
@@ -136,7 +137,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *ytm.Track, art *artwork, accent 
 		// showing only while the pointer is in the window, as the pane tabs do.
 		ui.Row(c).Height(topBar(c)).Justify(ui.Center).AlignItems(ui.Center).DragWindow().Children(func() {
 			reveal(ui.Box(c.Key("close-reveal")), pointerIn).Children(func() {
-				if iconButton(c.Key("close"), iconDown, 22, white.Alpha(0.7), "关闭").Clicked() {
+				if iconButton(c.Key("close"), iconDown, 22, white.Alpha(0.7), locales.Close()).Clicked() {
 					a.nowPlaying = false
 				}
 			})
@@ -210,7 +211,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *ytm.Track, art *artwork, accent 
 					ui.Spacer(c)
 					status := "-" + clock(pl.Duration()-pl.Position())
 					if pl.Loading() {
-						status = "正在缓冲…"
+						status = locales.Buffering()
 					}
 					ui.Text(c, status).FontSize(11).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				})
@@ -398,13 +399,13 @@ type npTab struct {
 // chooses the first, ⌘2 the second, and on.
 func (a *app) npTabs() []npTab {
 	if tr := a.pl.Current(); tr != nil && tr.ProgramID != "" {
-		tabs := []npTab{{paneProgram, "简介"}}
+		tabs := []npTab{{paneProgram, locales.PaneAbout()}}
 		if a.captionsShown() {
-			tabs = append(tabs, npTab{paneCaptions, "字幕"})
+			tabs = append(tabs, npTab{paneCaptions, locales.Captions()})
 		}
-		return append(tabs, npTab{paneQueue, "待播清单"})
+		return append(tabs, npTab{paneQueue, locales.PaneQueue()})
 	}
-	return []npTab{{paneLyrics, "歌词"}, {paneStage, "律动"}, {paneQueue, "待播清单"}, {paneWall, "选歌"}}
+	return []npTab{{paneLyrics, locales.Lyrics()}, {paneStage, locales.PaneStage()}, {paneQueue, locales.PaneQueue()}, {paneWall, locales.PaneCovers()}}
 }
 
 func (a *app) paneTabs(c *ui.Context) {
@@ -432,9 +433,9 @@ func (a *app) choosePane(i int) {
 // radioChip says which radio plays, over the title: a click on it, or on
 // its cross, leaves the radio, playing on the song.
 func (a *app) radioChip(c *ui.Context, name string) {
-	icon, exit := iconRadio, "退出电台"
+	icon, exit := iconRadio, locales.RadioExit()
 	if name == heartRadio {
-		icon, exit = iconHeartFill, "退出心动模式"
+		icon, exit = iconHeartFill, locales.HeartExit()
 	}
 	chip := ui.ButtonBase(c.Key("radio-chip")).Gap(5).Padding(3, 6, 3, 8).Margin(0, 0, 4, -8).Radius(999).
 		AlignItems(ui.Center).AlignSelf(ui.Start).FocusRing(false).Label(exit).Tooltip(exit)
@@ -458,7 +459,7 @@ func qualityBadge(c *ui.Context, st *ytm.Stream) {
 	if st == nil || !ytm.Lossless(st.Level) {
 		return
 	}
-	label := "无损"
+	label := locales.QualityLossless()
 	if st.Level == "hires" {
 		label = "Hi-Res"
 	}
@@ -513,7 +514,7 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 		if n > 0 {
 			text = " " + count(n)
 		}
-		ui.Text(c, "评论").FontSize(13).FontWeight(600).TextColor(fg)
+		ui.Text(c, locales.Comments()).FontSize(13).FontWeight(600).TextColor(fg)
 		rollCount(c, &a.tabCount, n, text, fg)
 	})
 	if b.Clicked() {
@@ -537,7 +538,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *ytm.Track, h, w float32) {
 				}
 				ui.Text(c.Key(i), l).FontSize(size * 0.78).FontWeight(700).LineHeight(1.3).TextColor(white.Alpha(0.78))
 			}
-			ui.Text(c, "歌词未同步").FontSize(12).TextColor(white.Alpha(0.35)).Margin(18, 0, 0, 0)
+			ui.Text(c, locales.LyricsUnsynced()).FontSize(12).TextColor(white.Alpha(0.35)).Margin(18, 0, 0, 0)
 		})
 		return
 	}
@@ -553,7 +554,7 @@ func (a *app) lyricsPane(c *ui.Context, tr *ytm.Track, h, w float32) {
 				lyricsSkeleton(c, npShimmer(c))
 				return
 			}
-			ui.Text(c, "暂无歌词").FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
+			ui.Text(c, locales.LyricsNone()).FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
 		})
 		a.quietCard(c, dim, h*0.18)
 		return

@@ -1,13 +1,13 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // homeShelf is a row of home, of playlists or, as its kind says, of
@@ -22,9 +22,10 @@ type homeShelf struct {
 }
 
 const (
-	albumKind  = "专辑"
-	artistKind = "歌手"
-	radioKind  = "电台"
+	albumKind    = "album"
+	artistKind   = "artist"
+	radioKind    = "radio"
+	playlistKind = "playlist"
 )
 
 // homeShelves are the rows of home, from the top: the charts go in above
@@ -42,17 +43,17 @@ func (a *app) homeShelves() []homeShelf {
 
 // allHomeShelves are homeShelves with what the listener hides.
 func (a *app) allHomeShelves() []homeShelf {
-	featured := homeShelf{id: "featured", title: "为你推荐", kind: "歌单", lists: a.featured}
-	albums := homeShelf{id: "albums", title: "推荐专辑", kind: albumKind, albums: a.homeAlbums}
-	discovery := homeShelf{id: "discover", title: "发现好音乐", kind: "歌单", lists: a.discover}
-	mood := homeShelf{id: "mood", title: "此刻适合听", kind: "歌单", lists: a.moods}
-	artists := homeShelf{id: "artists", title: "热门歌手", kind: artistKind, artists: a.topArtists}
-	releases := homeShelf{id: "releases", title: "热门专辑与单曲", kind: albumKind, albums: a.releases}
-	radios := homeShelf{id: "radios", title: "热门电台", kind: radioKind, radios: a.radios}
+	featured := homeShelf{id: "featured", title: locales.HomeForYou(), kind: playlistKind, lists: a.featured}
+	albums := homeShelf{id: "albums", title: locales.HomeAlbums(), kind: albumKind, albums: a.homeAlbums}
+	discovery := homeShelf{id: "discover", title: locales.HomeDiscover(), kind: playlistKind, lists: a.discover}
+	mood := homeShelf{id: "mood", title: locales.HomeMood(), kind: playlistKind, lists: a.moods}
+	artists := homeShelf{id: "artists", title: locales.HomeArtists(), kind: artistKind, artists: a.topArtists}
+	releases := homeShelf{id: "releases", title: locales.HomeReleases(), kind: albumKind, albums: a.releases}
+	radios := homeShelf{id: "radios", title: locales.HomeRadios(), kind: radioKind, radios: a.radios}
 	if a.profile == nil {
 		// The anonymous feed tends to cover a single market. Lead with
 		// the mixed selection, keeping the full YouTube feed below.
-		discovery.title, featured.title = "今日精选", "更多精选"
+		discovery.title, featured.title = locales.HomeToday(), locales.HomeMorePicks()
 		return []homeShelf{discovery, artists, releases, radios, featured, albums, mood}
 	}
 	return []homeShelf{featured, artists, releases, radios, albums, discovery, mood}
@@ -217,11 +218,11 @@ var arrowFade = ui.ElementTransition{
 // button, raised over the covers.
 func (a *app) rowArrow(c *ui.Context, pg rowPager, dir int) ui.Element {
 	p := a.pal
-	icon, label := iconForward, "向右滚动 "
+	icon, label := iconForward, locales.HomeScrollRight(pg.title)
 	if dir < 0 {
-		icon, label = iconBack, "向左滚动 "
+		icon, label = iconBack, locales.HomeScrollLeft(pg.title)
 	}
-	b := ui.ButtonBase(c).Size(arrowSize, arrowSize).Center().Radius(999).Label(label + pg.title).TextColor(p.text).Transition(arrowFade)
+	b := ui.ButtonBase(c).Size(arrowSize, arrowSize).Center().Radius(999).Label(label).TextColor(p.text).Transition(arrowFade)
 	fill := ui.RGBA(255, 255, 255, 0.94)
 	if p.dark {
 		fill = ui.RGBA(58, 58, 62, 0.94)
@@ -539,9 +540,9 @@ func (a *app) homePage(c *ui.Context) {
 		defer a.endMark(c)
 		hello := greeting(now)
 		if a.profile != nil {
-			hello += "，" + a.profile.Nickname
+			hello = locales.GreetingNamed(hello, a.profile.Nickname)
 		}
-		a.heading(c, hello, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekday(now)))
+		a.heading(c, hello, locales.DateToday(now))
 		s := a.pageShimmer(c)
 		if len(a.daily) > 0 {
 			a.dailyCard(c, now)
@@ -560,9 +561,9 @@ func (a *app) homePage(c *ui.Context) {
 		for i, section := range a.homeShelves() {
 			if i == 1 && (len(charts) > 0 || a.homeLoading) {
 				cols := min(4, a.columns(c, 260), max(2, len(charts)))
-				pg := a.rowPager(c, chartsShelf, "正在流行", len(charts), cols)
+				pg := a.rowPager(c, chartsShelf, locales.HomeTrending(), len(charts), cols)
 				pg.art = chartCardHeight
-				a.shelfHeading(c.Key("top"), "正在流行", "全部榜单", route{page: pageCharts}, chartsShelf)
+				a.shelfHeading(c.Key("top"), locales.HomeTrending(), locales.HomeAllCharts(), route{page: pageCharts}, chartsShelf)
 				if len(charts) > 0 {
 					a.homeRows[chartsShelf] = a.shelfRow(c.Key("charts"), chartsShelf, playlistIDs(charts), pg, func(c *ui.Context, i int) { a.chartCard(c, &charts[i]) })
 				} else {
@@ -575,7 +576,7 @@ func (a *app) homePage(c *ui.Context) {
 			}
 			action := ""
 			if section.len() > n {
-				action = "查看全部"
+				action = locales.HomeSeeAll()
 			}
 			pg := a.rowPager(c, section.id, section.title, row.len(), n)
 			a.shelfHeading(c.Key("title-"+section.id), section.title, action, route{page: pageShelf, id: section.id}, section.id)
@@ -597,14 +598,14 @@ func (a *app) shelfPage(c *ui.Context) {
 		a.shelfScroll(c, a.route).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 			a.startMark(c)
 			defer a.endMark(c)
-			a.shelfPageHeading(c, section.title, section.kind, section.id)
+			a.shelfPageHeading(c, section.title, locales.ShelfKind(section.kind), section.id)
 			switch {
 			case section.len() > 0:
 				a.shelfGrid(c, a.rising(c), section, a.columns(c, 168))
 			case a.homeLoading:
 				bones(c, func() { a.shelfSkeleton(c, a.pageShimmer(c), section.kind, 2*a.columns(c, 168), 168) })
 			default:
-				a.retrySection(c, section.kind+"暂时无法加载", a.loadHome)
+				a.retrySection(c, locales.ShelfFailed(section.kind), a.loadHome)
 			}
 		})
 		return
@@ -624,7 +625,7 @@ func (a *app) chartGrid(c *ui.Context, r *rising, lists []ytm.Playlist, cols int
 func (a *app) retrySection(c *ui.Context, message string, retry func()) {
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(16, 0).Children(func() {
 		ui.Text(c, message).FontSize(13).TextColor(a.pal.muted)
-		ui.Button(c, "重试").OnClick(retry)
+		ui.Button(c, locales.Retry()).OnClick(retry)
 	})
 }
 
@@ -642,12 +643,12 @@ func (a *app) chartsPage(c *ui.Context) {
 		r := a.rising(c)
 		ui.Row(c).AlignItems(ui.End).Children(func() {
 			ui.Box(c).Grow(1).Children(func() {
-				a.shelfPageHeading(c, "排行榜", "YouTube Music · "+regions[at].title, chartsShelf)
+				a.shelfPageHeading(c, locales.Charts(), "YouTube Music · "+regions[at].title(), chartsShelf)
 			})
 			ui.Box(c).Margin(0, 0, 22, 0).Children(func() {
 				labels := make([]string, len(regions))
 				for i, r := range regions {
-					labels[i] = r.title
+					labels[i] = r.title()
 				}
 				if segmented(c.Key("region"), &at, labels...) {
 					a.settings.ChartsRegion = regions[at].code
@@ -667,12 +668,12 @@ func (a *app) chartsPage(c *ui.Context) {
 			case d.loadingCharts:
 				bones(c, func() { a.chartCardsSkeleton(c, s, cols) })
 			default:
-				a.retrySection(c.Key("chart-error"), "榜单暂时无法加载", retry)
+				a.retrySection(c.Key("chart-error"), locales.ChartsFailed(), retry)
 			}
 		})
 		if len(d.charts) > 4 {
 			block(c, "more", func() {
-				r.title(a.section(c, "更多榜单"), "§more")
+				r.title(a.section(c, locales.ChartsMore()), "§more")
 				a.riseGrid(c, r, "", d.charts[4:], a.columns(c, 168), 28, a.playlistCard)
 			})
 		}
@@ -681,12 +682,12 @@ func (a *app) chartsPage(c *ui.Context) {
 			seen[pl.ID] = true
 		}
 		lists := takePlaylists(d.playlists, seen, len(d.playlists))
-		title := regions[a.selectedRegion()].title + "精选"
+		title := locales.ChartsPicks(regions[a.selectedRegion()].title())
 		switch code {
 		case "HK":
-			title = "粤语精选"
+			title = locales.ChartsPicksCantonese()
 		case "TW":
-			title = "华语精选"
+			title = locales.ChartsPicksMandarin()
 		}
 		block(c, "picks", func() {
 			r.title(a.section(c, title), "§picks")
@@ -696,7 +697,7 @@ func (a *app) chartsPage(c *ui.Context) {
 			case d.loadingPlaylists:
 				bones(c, func() { a.playlistCardsSkeleton(c, s, 2*a.columns(c, 168), 168, false) })
 			default:
-				a.retrySection(c.Key("picks-error"), "精选歌单暂时无法加载", retry)
+				a.retrySection(c.Key("picks-error"), locales.ChartsPicksFailed(), retry)
 			}
 		})
 	})

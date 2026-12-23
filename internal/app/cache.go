@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"ytb-music/internal/player"
+	"ytb-music/locales"
 )
 
 // newSongCache returns the cache of songs played, in the app's cache
@@ -62,10 +63,10 @@ func (a *app) clearCache() {
 func (a *app) cacheUsage() string {
 	switch n := a.cacheUsed; {
 	case n < 0:
-		return "正在计算已用空间…"
+		return locales.SetCacheMeasuring()
 	case n >= 1<<30:
-		return fmt.Sprintf("已用 %.1f GB", float64(n)/(1<<30))
+		return locales.SetCacheUsed(fmt.Sprintf("%.1f GB", float64(n)/(1<<30)))
 	default:
-		return fmt.Sprintf("已用 %d MB", n>>20)
+		return locales.SetCacheUsed(fmt.Sprintf("%d MB", n>>20))
 	}
 }

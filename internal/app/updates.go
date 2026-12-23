@@ -19,9 +19,9 @@ var (
 
 // useUpdater checks GitHub's releases for a new version soon after launch
 // and then once a day, and offers it in an update window of native UI, in
-// Chinese. It must run before App.Run.
+// the app's language. It must run before App.Run.
 func (a *app) useUpdater() {
-	mygo.Use(native.New(updater.Options{Language: "zh-Hans"}))
+	mygo.Use(native.New(updater.Options{}))
 	a.updates = true
 	// A check or an answer in the update window changes what the settings
 	// show.

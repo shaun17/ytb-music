@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // palette holds the app's colors, for the light and the dark appearance.
@@ -69,7 +71,7 @@ func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
-	b := roundButton(c, size, color, "播放/暂停")
+	b := roundButton(c, size, color, locales.PlayPause())
 	b.Children(func() { playPause(c, b, playing, size) })
 	return b
 }
@@ -203,13 +205,25 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
-// plays formats a play count as people in China read it.
+// myriads are the units of the languages that count by ten thousands: 万
+// and 亿.
+var myriads = map[string]struct{ man, oku string }{
+	"zh-Hans": {"万", "亿"},
+	"zh-Hant": {"萬", "億"},
+	"ja":      {"万", "億"},
+}
+
+// plays formats a play count as readers of the app's language do: 1.2亿 in
+// Chinese, 123M in English.
 func plays(n float64) string {
+	u, ok := myriads[i18n.Locale()]
 	switch {
+	case !ok:
+		return i18n.FormatNumber(i18n.Locale(), n, i18n.NumberOptions{Notation: i18n.CompactShort})
 	case n >= 1e8:
-		return fmt.Sprintf("%.1f亿", n/1e8)
+		return fmt.Sprintf("%.1f%s", n/1e8, u.oku)
 	case n >= 1e4:
-		return fmt.Sprintf("%.0f万", n/1e4)
+		return fmt.Sprintf("%.0f%s", n/1e4, u.man)
 	default:
 		return fmt.Sprintf("%.0f", n)
 	}
@@ -219,15 +233,15 @@ func plays(n float64) string {
 func greeting(now time.Time) string {
 	switch h := now.Hour(); {
 	case h < 5:
-		return "夜深了"
+		return locales.GreetingNight()
 	case h < 11:
-		return "早上好"
+		return locales.GreetingMorning()
 	case h < 13:
-		return "中午好"
+		return locales.GreetingNoon()
 	case h < 18:
-		return "下午好"
+		return locales.GreetingAfternoon()
 	default:
-		return "晚上好"
+		return locales.GreetingEvening()
 	}
 }
 
@@ -350,10 +364,10 @@ func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
 	foot.Children(func() {
 		switch {
 		case pg.loading:
-			ui.Text(c, "正在加载…").FontSize(12.5).TextColor(a.pal.muted)
+			ui.Text(c, locales.LoadingEllipsis()).FontSize(12.5).TextColor(a.pal.muted)
 		case pg.err != "":
 			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.pal.muted)
-			if ui.Button(c.Key("retry"), "重试").Clicked() {
+			if ui.Button(c.Key("retry"), locales.Retry()).Clicked() {
 				next()
 			}
 		}

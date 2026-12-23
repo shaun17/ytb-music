@@ -6,11 +6,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
+
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
-var regions = []struct{ code, title string }{
-	{"JP", "日本"}, {"HK", "香港"}, {"TW", "台湾"}, {"US", "美国"}, {"ZZ", "全球"},
+var regions = []struct {
+	code  string
+	title func() string
+}{
+	{"JP", locales.RegionJapan}, {"HK", locales.RegionHongKong}, {"TW", locales.RegionTaiwan}, {"US", locales.RegionUnitedStates}, {"ZZ", locales.RegionGlobal},
 }
 
 func (a *app) selectedRegion() int {
@@ -22,6 +28,8 @@ func (a *app) selectedRegion() int {
 	return 0
 }
 
+// editorialSource is where editorial playlists come from: a genre, by its
+// title in Chinese (ytm.EditorialPlaylists), or else a search.
 type editorialSource struct{ genre, query string }
 
 var (
@@ -65,19 +73,19 @@ func (src editorialSource) relevant(title string) bool {
 	var terms []string
 	switch src.query {
 	case "Cantopop", "粤语":
-		terms = []string{"canto", "粤语", "粵語", "广东歌", "廣東歌"}
+		terms = []string{"canto", "粤语", "粵語", "广东歌", "廣東歌", "カントポップ", "香港ポップ"}
 	case "Mandopop", "华语流行":
-		terms = []string{"mando", "华语", "華語", "国语", "國語"}
+		terms = []string{"mando", "华语", "華語", "国语", "國語", "マンドポップ"}
 	case "J-Rock":
 		terms = []string{"j-rock", "japanese rock", "日本摇滚", "日本搖滾", "邦ロック"}
 	case "Anime":
-		terms = []string{"anime", "anison", "动漫", "動畫", "アニメ"}
+		terms = []string{"anime", "anison", "动漫", "動漫", "動畫", "アニメ"}
 	case "American Country":
-		terms = []string{"country", "乡村", "美国"}
+		terms = []string{"country", "乡村", "鄉村", "カントリー", "美国", "美國"}
 	case "American Rock":
-		terms = []string{"rock", "摇滚", "美国"}
+		terms = []string{"rock", "摇滚", "搖滾", "ロック", "美国", "美國"}
 	case "American Pop":
-		terms = []string{"pop", "流行", "美国"}
+		terms = []string{"pop", "流行", "ポップ", "美国", "美國"}
 	default:
 		return true
 	}
@@ -268,6 +276,7 @@ func (a *app) loadHome() {
 	a.homeAt = at
 	a.homeLoading, a.homeErr = true, ""
 	a.homeSignedIn = ytm.SignedIn()
+	a.homeLanguage = i18n.Locale()
 	var pending int
 	load := func(fetch func() func()) {
 		pending++
@@ -284,7 +293,7 @@ func (a *app) loadHome() {
 				}
 				a.homeLoading = false
 				if a.homeEmpty() {
-					a.homeErr = "无法连接 YouTube Music，请检查网络"
+					a.homeErr = locales.HomeOffline()
 					return
 				}
 				a.saveHomeCache()

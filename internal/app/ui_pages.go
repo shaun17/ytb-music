@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 const pagePad = 40
@@ -36,10 +36,6 @@ func (a *app) heading(c *ui.Context, title, sub string) {
 
 func (a *app) section(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
-}
-
-func weekday(t time.Time) string {
-	return [...]string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}[t.Weekday()]
 }
 
 // playlistCard is a square cover with the playlist's name below: it lifts
@@ -129,14 +125,14 @@ func (a *app) coverPlay(c *ui.Context, id, name string, radius, glyph float32, s
 // coverPlayAs is coverPlay for what plays as st says.
 func (a *app) coverPlayAs(c *ui.Context, st playState, name string, radius, glyph float32, shown bool, play func()) {
 	active, loading, playing := st.active, st.loading, st.playing
-	label := "播放"
+	label := locales.Play()
 	switch {
 	case loading:
-		label = "正在加载"
+		label = locales.Loading()
 	case playing:
-		label = "暂停"
+		label = locales.Pause()
 	case active:
-		label = "继续播放"
+		label = locales.Resume()
 	}
 	veil := ui.Box(c.Key("veil")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).PassThrough().Center()
 	if c.Preferences().ReduceTransparency {
@@ -275,7 +271,7 @@ func (a *app) playlistPage(c *ui.Context) {
 	if a.loadingPl[id] {
 		// The rest of a long playlist, on its way.
 		foot = append(foot, func(c *ui.Context) {
-			ui.Text(c, "正在载入更多歌曲…").FontSize(12).TextColor(a.pal.muted).Padding(16, 0)
+			ui.Text(c, locales.LoadingSongs()).FontSize(12).TextColor(a.pal.muted).Padding(16, 0)
 		})
 	}
 	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) }, foot...)
@@ -288,9 +284,9 @@ func (a *app) playlistHeader(c *ui.Context, pl *ytm.Playlist) {
 			a.coverFill(c, pl.Cover(), 600, 14)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			kind := "歌单"
+			kind := locales.Playlist()
 			if pl.UpdateFreq != "" {
-				kind = "榜单 · " + pl.UpdateFreq
+				kind = locales.PlaylistChart(pl.UpdateFreq)
 			}
 			ui.Text(c, kind).FontSize(12).FontWeight(600).TextColor(p.accent)
 			ui.Text(c, pl.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
@@ -298,44 +294,44 @@ func (a *app) playlistHeader(c *ui.Context, pl *ytm.Playlist) {
 			if pl.Creator.Nickname != "" {
 				meta = append(meta, pl.Creator.Nickname)
 			}
-			meta = append(meta, fmt.Sprintf("%d 首", len(pl.Tracks)))
+			meta = append(meta, locales.SongCount(len(pl.Tracks)))
 			if pl.PlayCount > 0 {
-				meta = append(meta, plays(pl.PlayCount)+" 次播放")
+				meta = append(meta, locales.PlaylistPlays(plays(pl.PlayCount)))
 			}
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
 			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if pillButton(c.Key("play"), iconPlay, locales.Play(), p.accent, p.onAccent).Clicked() {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
 					a.startPlaylist(pl.ID, pl)
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("shuffle"), iconShuffle, locales.Shuffle(), p.hover.Over(p.bg), p.text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
 					a.startPlaylist(pl.ID, pl)
 				}
 				if a.savable(pl) {
-					icon, label := iconPlus, "收藏"
+					icon, label := iconPlus, locales.PlaylistSave()
 					if a.isSaved(pl) {
-						icon, label = iconCheck, "已收藏"
+						icon, label = iconCheck, locales.PlaylistSaved()
 					}
 					if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 						a.toggleSaved(*pl)
 					}
 				}
 				if mine := a.editable(pl.ID); mine != nil {
-					more := iconButton(c.Key("more"), iconMore, 18, p.muted, "更多")
+					more := iconButton(c.Key("more"), iconMore, 18, p.muted, locales.More())
 					more.Menu(func(m *ui.Menu) {
-						if m.Item("重命名…").Chosen() {
+						if m.Item(locales.PlaylistRenameMenu()).Chosen() {
 							a.startRename(mine)
 						}
 						m.Separator()
-						if m.Item("删除歌单…").Chosen() {
+						if m.Item(locales.PlaylistDeleteMenu()).Chosen() {
 							a.confirmDelete(mine)
 						}
 					})
@@ -343,13 +339,13 @@ func (a *app) playlistHeader(c *ui.Context, pl *ytm.Playlist) {
 				switch {
 				case pl.SpecialType != 5:
 				case a.pl.Radio() == heartRadio:
-					if pillButton(c.Key("heart"), iconX, "退出心动模式", p.hover.Over(p.bg), p.text).Clicked() {
+					if pillButton(c.Key("heart"), iconX, locales.HeartExit(), p.hover.Over(p.bg), p.text).Clicked() {
 						a.exitRadio()
 					}
 				default:
-					label := "心动模式"
+					label := locales.Heart()
 					if a.selection == a.pl.Selection() && a.radioStarting == heartRadio {
-						label = "正在开启…"
+						label = locales.HeartStarting()
 					}
 					if pillButton(c.Key("heart"), iconHeartFill, label, p.hover.Over(p.bg), p.text).Clicked() {
 						a.startHeartMode()
@@ -436,7 +432,7 @@ func (a *app) trackRows(c *ui.Context, tracks []ytm.Track, covers bool, header f
 				ui.RichText(c, spans...).FontSize(14).SingleLine()
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					if !tr.Playable() {
-						ui.Text(c, "不可播放").FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
+						ui.Text(c, locales.TrackUnplayable()).FontSize(9).FontWeight(800).TextColor(p.accent).Padding(0, 4).Radius(3).Border(1, p.accent.Alpha(0.6))
 					} else if tr.Video() == tr.ID {
 						// A music video, which the video tab shows.
 						ui.Text(c, "MV").FontSize(9).FontWeight(800).TextColor(p.muted).Padding(0, 4).Radius(3).Border(1, p.muted.Alpha(0.6))

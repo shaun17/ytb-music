@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 
 	"ytb-music/internal/ytm"
 )
@@ -21,8 +22,10 @@ import (
 const homeVersion = 3
 
 type homeCache struct {
-	Version  int                `json:"version"`
-	Account  string             `json:"account,omitempty"`
+	Version int    `json:"version"`
+	Account string `json:"account,omitempty"`
+	// Language is the app's as it was kept: its titles are in it.
+	Language string             `json:"language"`
 	Discover []ytm.Playlist     `json:"discover,omitempty"`
 	Moods    []ytm.Playlist     `json:"moods,omitempty"`
 	At       time.Time          `json:"at"`
@@ -75,7 +78,7 @@ func (a *app) loadHomeCache(signedIn bool) {
 		return
 	}
 	ytm.SetVisitorData(hc.Visitor, hc.VisitorAt)
-	if hc.Version != homeVersion || time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
+	if !hc.fits(signedIn) {
 		return
 	}
 	if signedIn {
@@ -85,6 +88,12 @@ func (a *app) loadHomeCache(signedIn bool) {
 		return
 	}
 	a.restoreHome(&hc)
+}
+
+// fits tells whether what was kept may show again: recent, for a listener
+// signed in or out as now, and titled in the app's language.
+func (hc *homeCache) fits(signedIn bool) bool {
+	return hc.Version == homeVersion && time.Since(hc.At) <= homeCacheLife && hc.SignedIn == signedIn && hc.Language == i18n.Locale()
 }
 
 func (a *app) restoreHome(hc *homeCache) {
@@ -125,7 +134,7 @@ func (a *app) restoreHome(hc *homeCache) {
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{Version: homeVersion, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
+	hc := homeCache{Version: homeVersion, Language: a.homeLanguage, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
 		Artists: a.topArtists, Releases: a.releases, Radios: a.radios}
 	if hc.SignedIn {
 		if a.profile == nil || a.profile.UserID == "" {

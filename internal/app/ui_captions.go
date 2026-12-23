@@ -9,6 +9,7 @@ import (
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/speech"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // captionsPane shows the episode playing's captions as lyrics show, in
@@ -22,7 +23,7 @@ func (a *app) captionsPane(c *ui.Context, tr *ytm.Track, h float32) {
 		return
 	}
 	if !a.settings.Captions {
-		a.captionsNote(c, "字幕已关闭", "开启字幕", func() {
+		a.captionsNote(c, locales.CaptionsOff(), locales.CaptionsTurnOn(), func() {
 			a.settings.Captions = true
 			a.settings.save()
 			a.syncCaptions()
@@ -39,13 +40,13 @@ func (a *app) captionsPane(c *ui.Context, tr *ytm.Track, h float32) {
 	if len(lines) == 0 {
 		switch {
 		case cs.program != tr.ProgramID:
-			a.captionsNote(c, "正在识别…", "", nil)
+			a.captionsNote(c, locales.CaptionsWriting(), "", nil)
 		case cs.failed == cs.program:
-			a.captionsNote(c, "字幕生成失败", "", nil)
+			a.captionsNote(c, locales.CaptionsFailed(), "", nil)
 		case a.captionsWritten():
-			a.captionsNote(c, "这期节目没有识别到语音", "", nil)
+			a.captionsNote(c, locales.CaptionsNoSpeech(), "", nil)
 		default:
-			a.captionsNote(c, "正在识别…", "", nil)
+			a.captionsNote(c, locales.CaptionsWriting(), "", nil)
 		}
 		return
 	}
@@ -68,7 +69,7 @@ func (a *app) captionsPane(c *ui.Context, tr *ytm.Track, h float32) {
 	scroll := ui.Scroll(c.Key("captions")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
 	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
 		if cs.work != nil {
-			ui.Text(c, "正在识别…").FontSize(14).FontWeight(600).TextColor(white.Alpha(0.35)).Padding(16, 12)
+			ui.Text(c, locales.CaptionsWriting()).FontSize(14).FontWeight(600).TextColor(white.Alpha(0.35)).Padding(16, 12)
 		}
 	})
 }
@@ -89,8 +90,8 @@ func (a *app) captionsNote(c *ui.Context, text, button string, act func()) {
 func (a *app) modelCard(c *ui.Context) {
 	m := &a.captions.model
 	ui.Column(c).Grow(1).Justify(ui.Center).Gap(14).Padding(0, 12, 48, 12).MaxWidth(440).Children(func() {
-		ui.Text(c, "为播客生成字幕").FontSize(24).FontWeight(800).LetterSpacing(-0.3)
-		ui.Text(c, fmt.Sprintf("下载语音识别模型（约 %s）后，节目会在本机边播边转写成字幕，像歌词一样随播放滚动，点一句即可跳到那里。音频不会上传。", megabytes(speech.ModelSize()))).
+		ui.Text(c, locales.CaptionsIntro()).FontSize(24).FontWeight(800).LetterSpacing(-0.3)
+		ui.Text(c, locales.CaptionsIntroBody(megabytes(speech.ModelSize()))).
 			FontSize(14).LineHeight(1.6).TextColor(white.Alpha(0.6))
 		if m.downloading {
 			share := float32(0)
@@ -101,9 +102,9 @@ func (a *app) modelCard(c *ui.Context) {
 				ui.Box(c).Height(6).Radius(3).WidthPercent(share * 100).Background(white.Alpha(0.85))
 			})
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, fmt.Sprintf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total))).FontSize(12.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
+				ui.Text(c, locales.CaptionsDownloading(megabytes(m.done), megabytes(m.total))).FontSize(12.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
 				ui.Spacer(c)
-				if pillButton(c.Key("cancel"), nil, "取消", white.Alpha(0.14), white).Clicked() {
+				if pillButton(c.Key("cancel"), nil, locales.Cancel(), white.Alpha(0.14), white).Clicked() {
 					a.cancelModelDownload()
 				}
 			})
@@ -112,9 +113,9 @@ func (a *app) modelCard(c *ui.Context) {
 		if m.err != "" {
 			ui.Text(c, m.err).FontSize(13).TextColor(ui.Hex("#ff8a80"))
 		}
-		label := "下载模型"
+		label := locales.CaptionsDownloadModel()
 		if m.err != "" {
-			label = "重试"
+			label = locales.Retry()
 		}
 		ui.Row(c).Margin(6, 0, 0, 0).Children(func() {
 			if pillButton(c.Key("download"), nil, label, white, ui.Hex("#141416")).Clicked() {
@@ -136,8 +137,8 @@ func megabytes(n int64) string {
 func (a *app) captionSettings(row func(label, desc string, control func()), c *ui.Context) {
 	m := &a.captions.model
 	s := &a.settings
-	row("播客字幕", "播放节目时在本机转写语音，生成可滚动的字幕；转写时会多用一些电量", func() {
-		if ui.Switch(c.Key("captions"), &s.Captions).Label("播客字幕").Disabled(!a.modelReady()).Changed() {
+	row(locales.CaptionsSetting(), locales.CaptionsSettingHint(), func() {
+		if ui.Switch(c.Key("captions"), &s.Captions).Label(locales.CaptionsSetting()).Disabled(!a.modelReady()).Changed() {
 			a.changed()
 			a.syncCaptions()
 		}
@@ -145,24 +146,24 @@ func (a *app) captionSettings(row func(label, desc string, control func()), c *u
 	var desc string
 	switch {
 	case m.downloading:
-		desc = fmt.Sprintf("正在下载 %s / %s", megabytes(m.done), megabytes(m.total))
+		desc = locales.CaptionsDownloading(megabytes(m.done), megabytes(m.total))
 	case a.modelReady():
-		desc = "Qwen3-ASR，已下载，占用 " + megabytes(speech.ModelSize())
+		desc = locales.CaptionsModelReady(megabytes(speech.ModelSize()))
 	default:
-		desc = "Qwen3-ASR，约 " + megabytes(speech.ModelSize()) + "，下载后才能生成字幕"
+		desc = locales.CaptionsModelMissing(megabytes(speech.ModelSize()))
 	}
-	row("语音识别模型", desc, func() {
+	row(locales.CaptionsModel(), desc, func() {
 		switch {
 		case m.downloading:
-			if ui.Button(c.Key("model"), "取消").Clicked() {
+			if ui.Button(c.Key("model"), locales.Cancel()).Clicked() {
 				a.cancelModelDownload()
 			}
 		case a.modelReady():
-			if ui.Button(c.Key("model"), "删除").Clicked() {
+			if ui.Button(c.Key("model"), locales.Delete()).Clicked() {
 				a.deleteModel()
 			}
 		default:
-			if ui.Button(c.Key("model"), "下载").Clicked() {
+			if ui.Button(c.Key("model"), locales.Download()).Clicked() {
 				a.startModelDownload()
 			}
 		}

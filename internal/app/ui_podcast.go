@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -9,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // These load a podcast and its episodes from NetEase, and subscribe to it,
@@ -55,7 +55,7 @@ func (a *app) loadPodcast(id string) {
 		a.post(func() {
 			d.loading = false
 			if err != nil {
-				d.err, d.thenPlay = "播客加载失败", false
+				d.err, d.thenPlay = locales.PodcastFailed(), false
 				return
 			}
 			d.podcast = pod
@@ -77,7 +77,7 @@ func (a *app) loadPrograms(id string) {
 		a.post(func() {
 			d.page.loading = false
 			if err != nil {
-				d.page.err, d.thenPlay = "节目加载失败", false
+				d.page.err, d.thenPlay = locales.EpisodesFailed(), false
 				return
 			}
 			d.programs = append(d.programs, programs...)
@@ -161,13 +161,13 @@ func (a *app) toggleSubscribe(d *podcastData) {
 				} else {
 					pod.SubCount++
 				}
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 			case sub:
 				tab.subscribed(pod)
-				a.toast = "已订阅"
+				a.toast = locales.Subscribed()
 			default:
 				tab.unsubscribed(pod.ID)
-				a.toast = "已取消订阅"
+				a.toast = locales.Unsubscribed()
 			}
 		})
 	}()
@@ -194,7 +194,7 @@ func (a *app) podcastPage(c *ui.Context) {
 				a.coverFill(c, pod.PicURL, 600, 14)
 			})
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				kind := "播客"
+				kind := locales.Podcast()
 				if pod.Category != "" {
 					kind += " · " + pod.Category
 				}
@@ -205,18 +205,18 @@ func (a *app) podcastPage(c *ui.Context) {
 						a.link(c.Key("dj"), pod.DJ.Nickname, p.muted, p.text, route{page: pageUser, id: pod.DJ.UserID})
 						ui.Text(c, " · ")
 					}
-					ui.Text(c, fmt.Sprintf("%d 期 · %s 人订阅", pod.ProgramCount, count(int(pod.SubCount))))
+					ui.Text(c, locales.EpisodeCountSubscribers(pod.ProgramCount, count(int(pod.SubCount))))
 				})
 				if desc := strings.TrimSpace(pod.Description); desc != "" {
 					ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 				}
 				ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("play"), iconPlay, locales.Play(), p.accent, p.onAccent).Clicked() {
 						a.playProgram(d, 0)
 					}
-					icon, label := iconPlus, "订阅"
+					icon, label := iconPlus, locales.Subscribe()
 					if pod.Subed {
-						icon, label = iconCheck, "已订阅"
+						icon, label = iconCheck, locales.Subscribed()
 					}
 					if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 						a.toggleSubscribe(d)
@@ -224,13 +224,13 @@ func (a *app) podcastPage(c *ui.Context) {
 				})
 			})
 		})
-		a.section(c, "节目")
+		a.section(c, locales.Episodes())
 		for i := range d.programs {
 			a.programRow(c.Key(d.programs[i].ID), d, i, cur)
 		}
 		a.pageFoot(c, &d.page, func() { a.loadPrograms(id) })
 		if d.page.loaded && len(d.programs) == 0 {
-			a.empty(c, "暂无节目")
+			a.empty(c, locales.EpisodesNone())
 		}
 	})
 }
@@ -289,7 +289,7 @@ func (a *app) podcastRow(c *ui.Context, pod *ytm.Podcast) {
 		a.cover(c, pod.PicURL, 160, 64, 8)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, pod.Name).FontSize(14).FontWeight(600).SingleLine()
-			meta := []string{fmt.Sprintf("%d 期", pod.ProgramCount)}
+			meta := []string{locales.EpisodeCount(pod.ProgramCount)}
 			if pod.DJ.Nickname != "" {
 				meta = append([]string{pod.DJ.Nickname}, meta...)
 			}
@@ -310,7 +310,7 @@ func (a *app) programPane(c *ui.Context, tr *ytm.Track) {
 	ui.Scroll(c.Key(tr.ProgramID)).Grow(1).Padding(4, 12, 48, 0).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		if desc == "" {
-			desc = "这期节目没有简介"
+			desc = locales.EpisodeNoNotes()
 		}
 		ui.Text(c, desc).FontSize(15).LineHeight(1.7).TextColor(white.Alpha(0.75))
 	})
@@ -346,14 +346,14 @@ func (a *app) loadPodcastTab() {
 		a.post(func() {
 			t.loading = false
 			if err1 != nil && err2 != nil {
-				t.err = "无法连接网易云音乐，请检查网络"
+				t.err = locales.HomeOffline()
 				return
 			}
 			t.subs, t.picks = subs, picks
 			t.addHot(hot)
 			t.hotPage = paged{loaded: true, more: more && len(hot) > 0}
 			if err2 != nil {
-				t.hotPage.err = "热门播客加载失败"
+				t.hotPage.err = locales.PodcastsHotFailed()
 			}
 		})
 	}()
@@ -372,7 +372,7 @@ func (a *app) loadHotPodcasts() {
 		a.post(func() {
 			t.hotPage.loading = false
 			if err != nil {
-				t.hotPage.err = "热门播客加载失败"
+				t.hotPage.err = locales.PodcastsHotFailed()
 				return
 			}
 			t.addHot(hot)
@@ -418,13 +418,13 @@ func (a *app) podcastsPage(c *ui.Context) {
 	ui.Scroll(c.Key("podcasts")).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
 		a.startMark(c)
 		defer a.endMark(c)
-		a.heading(c, "播客", "")
+		a.heading(c, locales.Podcasts(), "")
 		cols := a.columns(c, 150)
 		if !t.hotPage.loaded {
 			s := a.pageShimmer(c)
-			a.section(c, "精选播客").Margin(0, 0, 14, 0)
+			a.section(c, locales.PodcastsPicks()).Margin(0, 0, 14, 0)
 			a.playlistCardsSkeleton(c, s, cols, 150, true)
-			a.section(c, "热门播客")
+			a.section(c, locales.PodcastsHot())
 			a.playlistCardsSkeleton(c, s, cols*2, 150, true)
 			return
 		}
@@ -444,9 +444,9 @@ func (a *app) podcastsPage(c *ui.Context) {
 				}
 			})
 		}
-		list("我的订阅", t.subs)
-		list("精选播客", t.picks)
-		list("热门播客", t.hot)
+		list(locales.PodcastsMine(), t.subs)
+		list(locales.PodcastsPicks(), t.picks)
+		list(locales.PodcastsHot(), t.hot)
 		a.pageFoot(c, &t.hotPage, a.loadHotPodcasts)
 	})
 }

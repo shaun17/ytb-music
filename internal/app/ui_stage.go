@@ -8,6 +8,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // The stage shows lyrics as Folia's classic visualizer does: one line at a
@@ -107,7 +108,7 @@ func (a *app) stage(c *ui.Context, tr *ytm.Track, accent ui.Color, w, h float32)
 					stageSkeleton(c, npShimmer(c), f, w)
 					return
 				}
-				ui.Text(c, "纯音乐，请欣赏").FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
+				ui.Text(c, locales.LyricsInstrumental()).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
 			})
 			a.stageQuiet(c, dim, f, w)
 		})

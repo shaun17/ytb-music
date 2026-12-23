@@ -23,9 +23,9 @@ var (
 	// down, private, or kept from the listener's country.
 	ErrUnavailable = errors.New("this song isn't available to stream")
 	// ErrSignIn is what needs an account gives, until the app signs in.
-	ErrSignIn = errors.New("需要登录 YouTube 账号")
+	ErrSignIn = errors.New("this needs a YouTube account")
 	// ErrUnsupported is what YouTube Music has no counterpart for.
-	ErrUnsupported = errors.New("YouTube Music 暂不支持")
+	ErrUnsupported = errors.New("YouTube Music has no counterpart for this")
 	// ErrInPlaylist is what adding a song a playlist has already gives.
 	ErrInPlaylist = errors.New("the song is in the playlist already")
 )

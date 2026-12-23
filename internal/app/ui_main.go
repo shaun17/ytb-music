@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 const sidebarWidth = 232
@@ -199,14 +200,14 @@ func (a *app) sidebar(c *ui.Context) {
 		a.searchField(c)
 
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			a.navItem(c, iconHome, "为你推荐", route{page: pageHome})
-			a.navItem(c, iconDaily, "快速精选", route{page: pageDaily})
-			a.navItem(c, iconCharts, "排行榜", route{page: pageCharts})
+			a.navItem(c, iconHome, locales.HomeForYou(), route{page: pageHome})
+			a.navItem(c, iconDaily, locales.Daily(), route{page: pageDaily})
+			a.navItem(c, iconCharts, locales.Charts(), route{page: pageCharts})
 			if a.searched.query != "" {
-				a.navItem(c, iconSearch, "搜索结果", a.searched)
+				a.navItem(c, iconSearch, locales.NavSearch(), a.searched)
 			}
-			a.myPlaylists(c, "我的歌单", a.mine, true, &a.mineCollapsed)
-			a.myPlaylists(c, "收藏的歌单", a.saved, false, &a.savedCollapsed)
+			a.myPlaylists(c, locales.NavMyPlaylists(), a.mine, true, &a.mineCollapsed)
+			a.myPlaylists(c, locales.NavSavedPlaylists(), a.saved, false, &a.savedCollapsed)
 		})
 
 		// Who listens, level with the player bar, which shows what plays.
@@ -320,14 +321,14 @@ func (a *app) pageTop(c *ui.Context) {
 	edge.Opacity(edgeShown(edge, a.underTop))
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, "返回").Disabled(len(a.history) == 0)
+			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, locales.Back()).Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				back.Opacity(0.35)
 			}
 			if back.Clicked() {
 				a.back()
 			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, "前进").Clicked() {
+			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, locales.Forward()).Clicked() {
 				a.goForward()
 			}
 		})
@@ -387,7 +388,7 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 	top, bottom := a.insets(c)
 	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
 		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13)
-		if retry != nil && ui.Button(c, "重试").Clicked() {
+		if retry != nil && ui.Button(c, locales.Retry()).Clicked() {
 			retry()
 		}
 	})
@@ -402,12 +403,12 @@ func (a *app) waitingFor(id string) bool {
 func (a *app) startPlaylist(id string, pl *ytm.Playlist) {
 	a.startingPl = ""
 	if pl == nil {
-		a.toast = "歌单加载失败，请稍后再试"
+		a.toast = locales.PlaylistFailedLater()
 		return
 	}
 	at := firstPlayable(pl.Tracks)
 	if len(pl.Tracks) == 0 || !pl.Tracks[at].Playable() {
-		a.toast = "歌单中暂无可播放的歌曲"
+		a.toast = locales.PlaylistUnplayable()
 		return
 	}
 	a.pl.PlayPlaylist(id, pl.Tracks, at)
@@ -418,7 +419,7 @@ func (a *app) startPlaylist(id string, pl *ytm.Playlist) {
 func (a *app) playlistArrived(id string, pl *ytm.Playlist, err error) {
 	if err != nil || pl == nil {
 		delete(a.loadingPl, id)
-		a.plErr[id] = "歌单加载失败"
+		a.plErr[id] = locales.PlaylistFailed()
 		pl = nil
 	} else {
 		a.playlists[id] = pl

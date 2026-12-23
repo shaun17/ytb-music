@@ -1,13 +1,13 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // artistLinks shows a track's artists as its credits read, each a link to
@@ -143,7 +143,7 @@ func (a *app) loadArtist(id string) {
 		a.post(func() {
 			d.loading = false
 			if err != nil {
-				d.err = "歌手加载失败"
+				d.err = locales.ArtistFailed()
 				return
 			}
 			d.profile = ar
@@ -166,7 +166,7 @@ func (a *app) loadLatest(id string) {
 		a.post(func() {
 			d.latestLoading = false
 			if err != nil {
-				d.latestErr = "歌曲加载失败"
+				d.latestErr = locales.ArtistSongsFailed()
 				return
 			}
 			d.latest = songs
@@ -187,7 +187,7 @@ func (a *app) loadAlbums(id string) {
 		a.post(func() {
 			d.albumsPage.loading = false
 			if err != nil {
-				d.albumsPage.err = "专辑加载失败"
+				d.albumsPage.err = locales.AlbumsFailed()
 				return
 			}
 			d.albums = append(d.albums, albums...)
@@ -213,7 +213,7 @@ func (a *app) loadEvents(id string) {
 		a.post(func() {
 			d.eventsPage.loading = false
 			if err != nil {
-				d.eventsPage.err = "动态加载失败"
+				d.eventsPage.err = locales.ArtistEventsFailed()
 				return
 			}
 			d.events = append(d.events, events...)
@@ -246,11 +246,11 @@ func (a *app) toggleFollow(id string) {
 			switch {
 			case err != nil:
 				ar.Followed = !follow
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 			case follow:
-				a.toast = "已关注"
+				a.toast = locales.Following()
 			default:
-				a.toast = "已取消关注"
+				a.toast = locales.Unfollowed()
 			}
 		})
 	}()
@@ -278,7 +278,7 @@ func (a *app) artistPage(c *ui.Context) {
 			a.albumGrid(c, d.albums)
 			a.pageFoot(c, &d.albumsPage, func() { a.loadAlbums(id) })
 			if d.albumsPage.loaded && len(d.albums) == 0 {
-				a.empty(c, "暂无专辑")
+				a.empty(c, locales.AlbumsNone())
 			}
 		})
 		return
@@ -303,7 +303,7 @@ func (a *app) artistPage(c *ui.Context) {
 				a.artistHeader(c, d)
 				ui.Column(c).Padding(40, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, d.latestErr).TextColor(a.pal.muted).FontSize(13)
-					if ui.Button(c.Key("retry"), "重试").Clicked() {
+					if ui.Button(c.Key("retry"), locales.Retry()).Clicked() {
 						a.loadLatest(d.profile.ID)
 					}
 				})
@@ -349,17 +349,17 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 			a.coverFill(c, photo, 600, artistPhotoSize/2)
 		})
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, "歌手").FontSize(12).FontWeight(600).TextColor(p.accent)
+			ui.Text(c, locales.Artist()).FontSize(12).FontWeight(600).TextColor(p.accent)
 			ui.Text(c, ar.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 			var meta []string
 			if aka := distinct(append([]string{ar.Trans}, ar.Alias...)); len(aka) > 0 {
 				meta = append(meta, strings.Join(aka, " / "))
 			}
 			if ar.MusicSize > 0 {
-				meta = append(meta, fmt.Sprintf("%d 首歌曲", ar.MusicSize))
+				meta = append(meta, locales.ArtistSongCount(ar.MusicSize))
 			}
 			if ar.AlbumSize > 0 {
-				meta = append(meta, fmt.Sprintf("%d 张专辑", ar.AlbumSize))
+				meta = append(meta, locales.ArtistAlbumCount(ar.AlbumSize))
 			}
 			if ar.Subscribers != "" {
 				meta = append(meta, ar.Subscribers)
@@ -369,26 +369,26 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("play"), iconPlay, "播放", p.accent, p.onAccent).Clicked() {
+				if pillButton(c.Key("play"), iconPlay, locales.Play(), p.accent, p.onAccent).Clicked() {
 					if a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
 					a.pl.PlayQueue(songs, firstPlayable(songs))
 				}
-				if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+				if pillButton(c.Key("shuffle"), iconShuffle, locales.Shuffle(), p.hover.Over(p.bg), p.text).Clicked() {
 					if !a.pl.Shuffle() {
 						a.pl.ToggleShuffle()
 					}
 					a.pl.PlayQueue(songs, firstPlayable(songs))
 				}
 				// The radio of their best-known song, YouTube Music's.
-				if len(ar.Songs) > 0 && pillButton(c.Key("radio"), iconRadio, "电台", p.hover.Over(p.bg), p.text).Clicked() {
+				if len(ar.Songs) > 0 && pillButton(c.Key("radio"), iconRadio, locales.Radio(), p.hover.Over(p.bg), p.text).Clicked() {
 					a.startSongRadio(&ar.Songs[firstPlayable(ar.Songs)])
 				}
 				if a.profile != nil {
-					icon, label := iconPlus, "关注"
+					icon, label := iconPlus, locales.Follow()
 					if ar.Followed {
-						icon, label = iconCheck, "已关注"
+						icon, label = iconCheck, locales.Following()
 					}
 					if pillButton(c.Key("follow"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
 						a.toggleFollow(ar.ID)
@@ -398,15 +398,15 @@ func (a *app) artistHeader(c *ui.Context, d *artistData) {
 		})
 	})
 	ui.Row(c).AlignItems(ui.Center).Margin(34, 0, 14, 0).Children(func() {
-		ui.Text(c, artistTabTitles[a.artistTab]).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
+		ui.Text(c, artistTabTitles[a.artistTab]()).FontSize(19).FontWeight(700).LetterSpacing(-0.3)
 		ui.Spacer(c)
-		if segmented(c.Key("tab"), &a.artistTab, "热门", "最新", "专辑") {
+		if segmented(c.Key("tab"), &a.artistTab, locales.ArtistPopular(), locales.ArtistLatest(), locales.Albums()) {
 			a.loadArtist(ar.ID)
 		}
 	})
 }
 
-var artistTabTitles = [...]string{"歌曲", "歌曲", "专辑", "动态"}
+var artistTabTitles = [...]func() string{locales.Songs, locales.Songs, locales.Albums, locales.ArtistPosts}
 
 func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
@@ -425,7 +425,7 @@ func (a *app) artistHeaderSkeleton(c *ui.Context, s shimmer) {
 			})
 		})
 	})
-	a.section(c, "歌曲")
+	a.section(c, locales.Songs())
 }
 
 // distinct returns ss without empty strings, nor any after its first: an

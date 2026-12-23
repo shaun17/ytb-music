@@ -1,12 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // searchResults and searchSuggest search YouTube Music; tests replace them.
@@ -25,14 +25,15 @@ const (
 
 // searchKinds are the kinds of search, as their tabs show them.
 var searchKinds = []struct {
-	kind        ytm.SearchType
-	label, unit string
+	kind  ytm.SearchType
+	label func() string
+	found func(n int) string // how many it found, over the results
 }{
-	{ytm.SearchSongs, "单曲", "首单曲"},
-	{ytm.SearchVideos, "视频", "个视频"},
-	{ytm.SearchArtists, "歌手", "位歌手"},
-	{ytm.SearchAlbums, "专辑", "张专辑"},
-	{ytm.SearchPlaylists, "歌单", "个歌单"},
+	{ytm.SearchSongs, locales.SearchSongs, locales.SearchFoundSongs},
+	{ytm.SearchVideos, locales.SearchVideos, locales.SearchFoundVideos},
+	{ytm.SearchArtists, locales.SearchArtists, locales.SearchFoundArtists},
+	{ytm.SearchAlbums, locales.Albums, locales.SearchFoundAlbums},
+	{ytm.SearchPlaylists, locales.SearchPlaylists, locales.SearchFoundPlaylists},
 }
 
 // searchData is what a search found, as far as its pages have loaded.
@@ -90,7 +91,7 @@ func (a *app) moreResults(r route, d *searchData) {
 		a.post(func() {
 			d.page.loading = false
 			if err != nil {
-				d.page.err = "搜索失败，请稍后再试"
+				d.page.err = locales.SearchFailed()
 				return
 			}
 			d.res.Append(res)
@@ -181,7 +182,7 @@ func (a *app) searchPage(c *ui.Context) {
 
 func (a *app) searchEmpty(c *ui.Context, d *searchData) {
 	if d.page.loaded && d.res.Len() == 0 {
-		a.empty(c, "没有找到相关结果")
+		a.empty(c, locales.SearchNone())
 	}
 }
 
@@ -189,21 +190,21 @@ func (a *app) searchEmpty(c *ui.Context, d *searchData) {
 // of what it may look for instead.
 func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	r := a.route
-	sub := "搜索"
+	sub := locales.Search()
 	at := 0
 	for i, k := range searchKinds {
 		if k.kind == r.kind {
 			at = i
 			if d.page.loaded {
-				sub = fmt.Sprintf("搜索 · %d %s", d.res.Len(), k.unit)
+				sub = k.found(d.res.Len())
 			}
 		}
 	}
-	a.heading(c, "“"+r.query+"”", sub)
+	a.heading(c, locales.SearchQuoted(r.query), sub)
 	ui.Row(c).Margin(0, 0, 18, 0).Children(func() {
 		labels := make([]string, len(searchKinds))
 		for i, k := range searchKinds {
-			labels[i] = k.label
+			labels[i] = k.label()
 		}
 		if segmented(c.Key("kind"), &at, labels...) {
 			r.kind = searchKinds[at].kind
@@ -246,7 +247,7 @@ func (a *app) artistCard(c *ui.Context, ar *ytm.ArtistProfile) {
 func (a *app) foundPlaylistCard(c *ui.Context, pl *ytm.Playlist) {
 	sub := pl.Subtitle
 	if pl.TrackCount > 0 {
-		sub = fmt.Sprintf("%d 首", pl.TrackCount)
+		sub = locales.SongCount(pl.TrackCount)
 	}
 	if pl.Creator.Nickname != "" && pl.TrackCount > 0 {
 		sub += " · " + pl.Creator.Nickname

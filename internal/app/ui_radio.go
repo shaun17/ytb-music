@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // Radios play on without end: the personal FM, in one of its modes, as
@@ -15,10 +16,13 @@ import (
 
 const heartRadio = "heart"
 
-var fmModes = []struct{ mode, label string }{
-	{ytm.FMDefault, "推荐"},
-	{ytm.FMFamiliar, "熟悉"},
-	{ytm.FMExplore, "探索"},
+var fmModes = []struct {
+	mode  string
+	label func() string
+}{
+	{ytm.FMDefault, locales.FmRecommended},
+	{ytm.FMFamiliar, locales.FmFamiliar},
+	{ytm.FMExplore, locales.FmExplore},
 }
 
 func fmRadio(mode string) string { return "fm:" + mode }
@@ -61,20 +65,20 @@ func mixRadioOf(name string) (id, artist string, ok bool) {
 // radioLabel names a radio as the listener knows it.
 func radioLabel(name string) string {
 	if name == heartRadio {
-		return "心动模式"
+		return locales.Heart()
 	}
 	if _, title, ok := songRadioSeed(name); ok {
-		return "电台 · " + title
+		return locales.RadioNamed(title)
 	}
 	if _, artist, ok := mixRadioOf(name); ok {
-		return "电台 · " + artist
+		return locales.RadioNamed(artist)
 	}
 	for _, m := range fmModes {
 		if name == fmRadio(m.mode) {
-			return "私人 FM · " + m.label
+			return locales.FmIn(m.label())
 		}
 	}
-	return "私人 FM"
+	return locales.Fm()
 }
 
 func playable(tracks []ytm.Track) []ytm.Track {
@@ -192,7 +196,7 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 			a.radioStarting = ""
 			tracks = playable(tracks)
 			if err != nil || len(tracks) == 0 {
-				a.toast = "电台暂时无法开启，请稍后再试"
+				a.toast = locales.RadioFailed()
 				return
 			}
 			a.goOnFrom(name, next)
@@ -201,7 +205,7 @@ func (a *app) startSongRadio(tr *ytm.Track) {
 			} else {
 				a.pl.PlayRadio(name, tracks, a.radioFeed(name))
 			}
-			a.toast = "已开启「" + seed.Name + "」电台"
+			a.toast = locales.RadioStarted(seed.Name)
 		})
 	}()
 }
@@ -225,12 +229,12 @@ func (a *app) startArtistRadio(r *artistRadio) {
 			a.radioStarting = ""
 			tracks = playable(tracks)
 			if err != nil || len(tracks) == 0 {
-				a.toast = "电台暂时无法开启，请稍后再试"
+				a.toast = locales.RadioFailed()
 				return
 			}
 			a.goOnFrom(name, next)
 			a.pl.PlayRadio(name, tracks, a.radioFeed(name))
-			a.toast = "已开启「" + radio.Artist.Name + "」电台"
+			a.toast = locales.RadioStarted(radio.Artist.Name)
 		})
 	}()
 }
@@ -253,7 +257,7 @@ func (a *app) playFM() {
 		}
 		a.radioStarting = ""
 		if len(tracks) == 0 {
-			a.toast = "私人 FM 暂时无法播放，请稍后再试"
+			a.toast = locales.FmFailed()
 			return
 		}
 		a.pl.PlayRadio(name, tracks, feed)
@@ -269,9 +273,9 @@ func (a *app) exitRadio() {
 	a.pl.EndRadio()
 	label := radioLabel(name)
 	if strings.HasPrefix(name, "fm:") {
-		label = "私人 FM"
+		label = locales.Fm()
 	}
-	a.toast = "已退出" + label
+	a.toast = locales.RadioExited(label)
 }
 
 // trashFM skips the song playing on the FM, which plays it no more.
@@ -295,7 +299,7 @@ func (a *app) startHeartMode() {
 	}
 	pid := a.likedPlaylist()
 	if pid == "" {
-		a.toast = "喜欢一些歌曲后，即可开启心动模式"
+		a.toast = locales.HeartNeedsLikes()
 		return
 	}
 	if a.pl.Radio() == heartRadio {
@@ -333,7 +337,7 @@ func (a *app) startHeartMode() {
 			}
 			a.radioStarting = ""
 			if seed == nil || err != nil {
-				a.toast = "心动模式暂时无法开启，请稍后再试"
+				a.toast = locales.HeartFailed()
 				return
 			}
 			more = playable(more)
@@ -361,12 +365,12 @@ func (a *app) fmPage(c *ui.Context) {
 			}
 		}
 		ui.Row(c).AlignItems(ui.End).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { a.heading(c, "私人 FM", "无尽推荐") })
+			ui.Box(c).Grow(1).Children(func() { a.heading(c, locales.Fm(), locales.FmEndless()) })
 			mode := a.fmMode
 			ui.Box(c).Margin(0, 0, 22, 0).Children(func() {
 				labels := make([]string, len(fmModes))
 				for i, m := range fmModes {
-					labels[i] = m.label
+					labels[i] = m.label()
 				}
 				if segmented(c.Key("fm-mode"), &mode, labels...) {
 					a.fmMode = mode
@@ -378,7 +382,7 @@ func (a *app) fmPage(c *ui.Context) {
 			})
 		})
 		a.fmCard(c)
-		a.section(c, "心动模式")
+		a.section(c, locales.Heart())
 		a.heartCard(c, p)
 	})
 }
@@ -412,7 +416,7 @@ func (a *app) fmCard(c *ui.Context) {
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(36, 40).Gap(40).AlignItems(ui.Center).Children(func() {
 			a.fmCovers(c, tr)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				label := "私人 FM · " + fmModes[a.fmMode].label
+				label := locales.FmIn(fmModes[a.fmMode].label())
 				if onFM {
 					label = radioLabel(pl.Radio())
 				}
@@ -421,12 +425,12 @@ func (a *app) fmCard(c *ui.Context) {
 					ui.Text(c, label).FontSize(12).FontWeight(600).TextColor(white.Alpha(0.75))
 				})
 				if tr == nil {
-					ui.Text(c, "听见更多好音乐").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
-					ui.Text(c, "根据你的口味，一首接一首，不停推荐").FontSize(13.5).TextColor(white.Alpha(0.75))
+					ui.Text(c, locales.FmTitle()).FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+					ui.Text(c, locales.FmBlurb()).FontSize(13.5).TextColor(white.Alpha(0.75))
 					ui.Row(c).Margin(18, 0, 0, 0).Children(func() {
-						label := "开始收听"
+						label := locales.FmStart()
 						if a.selection == a.pl.Selection() && strings.HasPrefix(a.radioStarting, "fm:") {
-							label = "正在调频…"
+							label = locales.FmStarting()
 						}
 						if pillButton(c.Key("start"), iconPlay, label, white, ui.Hex("#1d1d1f")).Clicked() {
 							a.playFM()
@@ -437,7 +441,7 @@ func (a *app) fmCard(c *ui.Context) {
 				ui.Text(c, tr.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
 				switch {
 				case pl.Loading():
-					ui.Text(c, "正在缓冲…").FontSize(14).TextColor(white.Alpha(0.7)).SingleLine()
+					ui.Text(c, locales.Buffering()).FontSize(14).TextColor(white.Alpha(0.7)).SingleLine()
 				case pl.Err() != "":
 					ui.Text(c, pl.Err()).FontSize(14).TextColor(white).SingleLine()
 				default:
@@ -445,12 +449,12 @@ func (a *app) fmCard(c *ui.Context) {
 				}
 				ui.Row(c).Gap(14).AlignItems(ui.Center).Margin(20, 0, 0, -8).Children(func() {
 					if a.profile != nil {
-						if iconButton(c.Key("trash"), iconTrash, 20, white.Alpha(0.8), "不喜欢").Clicked() {
+						if iconButton(c.Key("trash"), iconTrash, 20, white.Alpha(0.8), locales.FmDislike()).Clicked() {
 							a.trashFM()
 						}
 					}
 					a.likeButton(c.Key("like"), tr, 20, white.Alpha(0.8))
-					play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label("播放/暂停")
+					play := ui.ButtonBase(c.Key("play")).Size(56, 56).Center().Radius(999).Background(white).TextColor(ui.Hex("#1d1d1f")).Label(locales.PlayPause())
 					pose := ui.Pose{}
 					if play.Pressed() {
 						pose.Scale = 0.92
@@ -462,7 +466,7 @@ func (a *app) fmCard(c *ui.Context) {
 					if play.Clicked() {
 						pl.TogglePlay()
 					}
-					if iconButton(c.Key("next"), iconNext, 20, white.Alpha(0.8), "下一首").Clicked() {
+					if iconButton(c.Key("next"), iconNext, 20, white.Alpha(0.8), locales.Next()).Clicked() {
 						pl.Next()
 					}
 				})
@@ -516,22 +520,22 @@ func (a *app) heartCard(c *ui.Context, p palette) {
 			LinearGradient(ui.LinearGradient{Angle: 135, Oklab: true, From: ui.Oklch(0.72, 0.17, 10), To: ui.Oklch(0.58, 0.22, 350)}).
 			TextColor(white).Children(func() { ui.Icon(c, iconHeartFill).Size(26, 26) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, "从你喜欢的音乐出发").FontSize(15).FontWeight(700)
-			ui.Text(c, "根据你红心过的歌曲，智能推荐风格相似的音乐，与你的喜欢穿插播放").FontSize(12.5).TextColor(p.muted)
+			ui.Text(c, locales.HeartTitle()).FontSize(15).FontWeight(700)
+			ui.Text(c, locales.HeartBlurb()).FontSize(12.5).TextColor(p.muted)
 		})
 		if on {
-			if pillButton(c.Key("exit-heart"), iconX, "退出心动模式", p.press.Over(p.bg), p.text).Clicked() {
+			if pillButton(c.Key("exit-heart"), iconX, locales.HeartExit(), p.press.Over(p.bg), p.text).Clicked() {
 				a.exitRadio()
 			}
 		}
-		label := "开启心动模式"
+		label := locales.HeartStart()
 		switch {
 		case a.profile == nil:
-			label = "登录后开启"
+			label = locales.HeartSignIn()
 		case on:
-			label = "正在播放"
+			label = locales.Playing()
 		case a.selection == a.pl.Selection() && a.radioStarting == heartRadio:
-			label = "正在开启…"
+			label = locales.HeartStarting()
 		}
 		if pillButton(c.Key("heart"), iconHeartFill, label, p.accent, p.onAccent).Clicked() {
 			a.startHeartMode()

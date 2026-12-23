@@ -11,6 +11,7 @@ import (
 
 	"ytb-music/internal/browsercookies"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // Signing in asks first how: with the sign-in to YouTube of a browser on
@@ -160,13 +161,13 @@ func (a *app) importProfile(p browsercookies.Profile) {
 			l.busy = ""
 			switch {
 			case errors.Is(err, browsercookies.ErrKeychain):
-				l.errs[key] = "没有拿到钥匙串的允许：再试一次，在系统弹窗里点「允许」"
+				l.errs[key] = locales.LoginErrKeychain()
 			case errors.Is(err, browsercookies.ErrNoAccess):
-				l.errs[key] = "需要先在系统设置里允许「完全磁盘访问权限」"
+				l.errs[key] = locales.LoginErrAccess()
 			case errors.Is(err, browsercookies.ErrSignedOut), err == nil && prof == nil:
-				l.errs[key] = "这里的 YouTube 登录已失效，请先在浏览器里重新登录 music.youtube.com"
+				l.errs[key] = locales.LoginErrExpired()
 			case err != nil:
-				l.errs[key] = "读取失败，请稍后再试"
+				l.errs[key] = locales.LoginErrRead()
 			default:
 				a.loggedIn(prof, header)
 			}
@@ -184,7 +185,7 @@ func (a *app) pasteCookies() {
 	header := strings.TrimSpace(l.paste)
 	header = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(header, "Cookie:"), "cookie:"))
 	if !ytm.SetCookies(header) {
-		l.pasteErr = "没有找到登录用的 SAPISID：请复制 music.youtube.com 请求里完整的 Cookie"
+		l.pasteErr = locales.LoginPasteErrMissing()
 		return
 	}
 	gen := l.gen
@@ -210,9 +211,9 @@ func (a *app) pasteCookies() {
 			l.busy = ""
 			switch {
 			case err != nil:
-				l.pasteErr = "连不上 YouTube，请稍后再试"
+				l.pasteErr = locales.LoginErrOffline()
 			case prof == nil:
-				l.pasteErr = "这份 Cookie 的登录已失效"
+				l.pasteErr = locales.LoginPasteErrExpired()
 			default:
 				a.loggedIn(prof, header)
 			}
@@ -227,7 +228,7 @@ func (a *app) loggedIn(prof *ytm.Profile, header string) {
 	a.login.open = false
 	a.signedIn(prof)
 	a.pickUp(prof.UserID)
-	a.toast = "已登录：" + prof.Nickname
+	a.toast = locales.SignedInAs(prof.Nickname)
 }
 
 // profileTitle is how a browser profile reads in the dialog: the browser,
@@ -253,30 +254,30 @@ func (a *app) loginDialog(c *ui.Context) {
 
 		ui.Row(c).AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Text(c, "登录 YouTube Music").FontSize(19).FontWeight(700)
-				ui.Text(c, "登录后可同步你的歌单、喜欢的音乐和播放记录，Premium 会员可听更高音质。").
+				ui.Text(c, locales.LoginTitle()).FontSize(19).FontWeight(700)
+				ui.Text(c, locales.LoginBody()).
 					FontSize(12.5).TextColor(p.muted).LineHeight(1.45)
 			})
-			if iconButton(c.Key("close"), iconX, 16, p.muted, "关闭").Margin(-4, -6, 0, 8).Clicked() {
+			if iconButton(c.Key("close"), iconX, 16, p.muted, locales.Close()).Margin(-4, -6, 0, 8).Clicked() {
 				l.open = false
 			}
 		})
 
-		ui.Text(c, "使用浏览器的登录（推荐）").FontSize(12).FontWeight(600).TextColor(p.muted).Margin(20, 0, 8, 2)
+		ui.Text(c, locales.LoginBrowser()).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(20, 0, 8, 2)
 		a.browserList(c)
 		a.loginHints(c)
 
 		// Or Google's own page.
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Margin(18, 0, 14, 0).Children(func() {
 			ui.Box(c).Height(0.5).Grow(1).Background(p.hairline)
-			ui.Text(c, "或").FontSize(11.5).TextColor(p.faint)
+			ui.Text(c, locales.LoginOr()).FontSize(11.5).TextColor(p.faint)
 			ui.Box(c).Height(0.5).Grow(1).Background(p.hairline)
 		})
-		window := pillButton(c.Key("google"), nil, "使用 Google 账号密码登录", p.hover.Over(p.bg), p.text).Justify(ui.Center)
+		window := pillButton(c.Key("google"), nil, locales.LoginGoogle(), p.hover.Over(p.bg), p.text).Justify(ui.Center)
 		if window.Clicked() {
 			a.openLoginWindow()
 		}
-		ui.Text(c, "在窗口里打开 Google 官方登录页（系统 Safari 内核），支持两步验证").
+		ui.Text(c, locales.LoginGoogleHint()).
 			FontSize(11).TextColor(p.faint).TextAlign(ui.Center).Margin(6, 0, 0, 0)
 
 		a.pasteSection(c)
@@ -293,13 +294,13 @@ func (a *app) browserList(c *ui.Context) {
 		if len(l.profiles) == 0 {
 			ui.Column(c).Padding(14, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 				if !l.scanned {
-					ui.Text(c, "正在查找浏览器里的登录…").FontSize(12.5).TextColor(p.muted)
+					ui.Text(c, locales.LoginScanning()).FontSize(12.5).TextColor(p.muted)
 					return
 				}
-				ui.Text(c, "没有找到登录了 YouTube 的浏览器").FontSize(13).FontWeight(600)
-				ui.Text(c, "先在 Chrome、Safari、Edge、Arc 或 Firefox 里登录 music.youtube.com，再回来").
+				ui.Text(c, locales.LoginNoBrowser()).FontSize(13).FontWeight(600)
+				ui.Text(c, locales.LoginNoBrowserHint()).
 					FontSize(11.5).TextColor(p.muted).TextAlign(ui.Center)
-				if ui.Button(c.Key("rescan"), "重新查找").Margin(4, 0, 0, 0).Clicked() {
+				if ui.Button(c.Key("rescan"), locales.LoginRescan()).Margin(4, 0, 0, 0).Clicked() {
 					a.scanBrowsers()
 				}
 			})
@@ -310,15 +311,15 @@ func (a *app) browserList(c *ui.Context) {
 		}
 	})
 	if len(l.profiles) > 0 {
-		again := ui.ButtonBase(c.Key("rescan-link")).AlignSelf(ui.End).Margin(6, 4, 0, 0).FocusRing(false).Label("重新查找")
+		again := ui.ButtonBase(c.Key("rescan-link")).AlignSelf(ui.End).Margin(6, 4, 0, 0).FocusRing(false).Label(locales.LoginRescan())
 		fg := p.faint
 		if again.Hovered() {
 			fg = p.muted
 		}
 		again.Children(func() {
-			text := "重新查找"
+			text := locales.LoginRescan()
 			if l.scanning {
-				text = "正在查找…"
+				text = locales.LoginRescanning()
 			}
 			ui.Text(c, text).FontSize(11.5).TextColor(fg)
 		})
@@ -360,22 +361,22 @@ func (a *app) browserRow(c *ui.Context, pr browsercookies.Profile) {
 			case l.errs[key] != "":
 				sub, color = l.errs[key], p.accent
 			case pr.NeedsAccess:
-				sub = "需要先授权才能读取"
+				sub = locales.LoginNeedsAccess()
 			case pr.SignedOut:
-				sub, color = "没有登录 YouTube", p.faint
+				sub, color = locales.LoginSignedOut(), p.faint
 			case sub == "":
-				sub = "已登录 YouTube"
+				sub = locales.SignedInYouTube()
 			}
 			ui.Text(c, sub).FontSize(11.5).TextColor(color).MaxLines(2)
 		})
-		action := "导入"
+		action := locales.LoginImport()
 		switch {
 		case busy:
-			action = "正在导入…"
+			action = locales.LoginImporting()
 		case pr.NeedsAccess:
-			action = "去授权"
+			action = locales.LoginAllow()
 		case pr.SignedOut:
-			action = "去登录"
+			action = locales.LoginGoSignIn()
 		}
 		ui.Text(c, action).FontSize(12).FontWeight(600).TextColor(p.accent).Padding(4, 10).Radius(999).
 			Background(p.accent.Alpha(0.1)).Shrink(0)
@@ -391,9 +392,9 @@ func (a *app) loginHints(c *ui.Context) {
 	ui.Row(c).Gap(8).AlignItems(ui.Start).Margin(10, 2, 0, 2).Children(func() {
 		ui.Icon(c, iconInfo).Size(13, 13).TextColor(p.faint).Margin(2, 0, 0, 0).Shrink(0)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, "Chrome、Safari 等的登录数据受 macOS 保护：点「去授权」，在「完全磁盘访问权限」里打开 YTB Music（列表里没有就点「+」添加），按提示重新打开 App，只需一次。").
+			ui.Text(c, locales.LoginAccessHint()).
 				FontSize(11.5).TextColor(p.muted).LineHeight(1.45)
-			ui.Text(c, "导入 Chrome、Edge、Arc 时，macOS 还会问能否读取钥匙串里的「… Safe Storage」，点「允许」即可。").
+			ui.Text(c, locales.LoginKeychainHint()).
 				FontSize(11.5).TextColor(p.muted).LineHeight(1.45)
 		})
 	})
@@ -405,19 +406,19 @@ func (a *app) pasteSection(c *ui.Context) {
 	p := a.pal
 	l := &a.login
 	if !l.pasting {
-		link := ui.ButtonBase(c.Key("paste-open")).AlignSelf(ui.Center).Margin(12, 0, 0, 0).FocusRing(false).Label("手动粘贴 Cookie")
+		link := ui.ButtonBase(c.Key("paste-open")).AlignSelf(ui.Center).Margin(12, 0, 0, 0).FocusRing(false).Label(locales.LoginPaste())
 		fg := p.faint
 		if link.Hovered() {
 			fg = p.muted
 		}
-		link.Children(func() { ui.Text(c, "手动粘贴 Cookie…").FontSize(11.5).TextColor(fg) })
+		link.Children(func() { ui.Text(c, locales.LoginPasteMenu()).FontSize(11.5).TextColor(fg) })
 		if link.Clicked() {
 			l.pasting = true
 		}
 		return
 	}
 	ui.Column(c.Key("paste")).Gap(8).Margin(16, 0, 0, 0).Children(func() {
-		ui.Text(c, "在浏览器打开 music.youtube.com，开发者工具 › 网络里任选一个请求，复制「Cookie」请求头粘贴到这里：").
+		ui.Text(c, locales.LoginPasteHint()).
 			FontSize(11.5).TextColor(p.muted).LineHeight(1.45)
 		ui.TextArea(c.Key("cookie"), &l.paste).Placeholder("SAPISID=…; __Secure-3PAPISID=…; …").Label("Cookie").
 			FontSize(12).Height(72).AutoFocus()
@@ -425,9 +426,9 @@ func (a *app) pasteSection(c *ui.Context) {
 			ui.Text(c, l.pasteErr).FontSize(11.5).TextColor(p.accent)
 		}
 		ui.Row(c).Justify(ui.End).Children(func() {
-			label := "用 Cookie 登录"
+			label := locales.LoginPasteSignIn()
 			if l.busy == "paste" {
-				label = "正在登录…"
+				label = locales.LoginPasteBusy()
 			}
 			ok := pillButton(c.Key("paste-ok"), nil, label, p.accent, p.onAccent)
 			if strings.TrimSpace(l.paste) == "" || l.busy != "" {

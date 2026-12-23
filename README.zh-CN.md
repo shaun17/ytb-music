@@ -4,7 +4,7 @@
 
 用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的 YouTube Music 桌面客户端：界面由 MyGo 原生绘制，听歌、看 MV 都不启动 WebView。
 
-基于 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic) 的界面与播放器改写，数据来自 YouTube Music。
+基于 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic) 的界面与播放器改写，数据来自 YouTube Music。界面有英语、简体中文、繁体中文和日语，跟随系统语言；系统是其他语言时显示英语。
 
 ![正在播放：同步歌词](docs/screenshots/now-playing.webp)
 
@@ -49,7 +49,10 @@ go tool mygo dev     # 开发模式运行
 go tool mygo build   # 打包到 build/
 go tool mygo build -platform windows/amd64,linux/amd64   # 在 Mac 上交叉编译 Windows、Linux 版
 go test ./...        # 运行测试；LIVE=1 时运行访问 YouTube 的测试
+go tool mygo generate   # 改过 locales/*.json 后运行
 ```
+
+界面文案在 `locales/`，每种语言一个文件；`MYGO_LOCALE=ja go tool mygo dev` 以指定语言运行。新增语言时，还要在 `internal/app/language.go` 里写上 YouTube 对它的叫法。
 
 截图由 App 自己生成：以 `NM_SHOTS=<目录> NM_SCENE=readme` 运行，它会逐页切换并在每一页打出标记（见 `internal/app/debug_shots.go`）。
 

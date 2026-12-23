@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // These load a page of a thread's comments, and like a comment or unlike
@@ -62,7 +64,7 @@ func (a *app) loadComments() {
 			}
 			cs.loading = false
 			if err != nil {
-				cs.err = "评论加载失败"
+				cs.err = locales.CommentsFailed()
 				return
 			}
 			cs.loaded = true
@@ -87,9 +89,9 @@ func (a *app) loadComments() {
 // commentsTab names the comments' pane, with how many there are.
 func (a *app) commentsTab() string {
 	if n := a.commentCount(); n > 0 {
-		return "评论 " + count(n)
+		return locales.CommentsCount(count(n))
 	}
-	return "评论"
+	return locales.Comments()
 }
 
 // commentCount is the count the comments' tab shows: the last song's
@@ -156,10 +158,10 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 	})
 }
 
-// count formats a count as people in China read it, to a tenth of a 万.
+// count formats a count as plays does, but to a tenth of a 万.
 func count(n int) string {
-	if n >= 1e4 && n < 1e6 {
-		return fmt.Sprintf("%.1f万", float64(n)/1e4)
+	if u, ok := myriads[i18n.Locale()]; ok && n >= 1e4 && n < 1e6 {
+		return fmt.Sprintf("%.1f%s", float64(n)/1e4, u.man)
 	}
 	return plays(float64(n))
 }
@@ -186,12 +188,12 @@ func (a *app) commentsPane(c *ui.Context, tr *ytm.Track) {
 			switch {
 			case cs.err != "":
 				ui.Text(c, cs.err).FontSize(15).TextColor(white.Alpha(0.5))
-				if pillButton(c.Key("retry"), iconComment, "重试", white.Alpha(0.14), white).Clicked() {
+				if pillButton(c.Key("retry"), iconComment, locales.Retry(), white.Alpha(0.14), white).Clicked() {
 					a.loadComments()
 				}
 			default:
 				ui.Icon(c, iconComment).Size(40, 40).TextColor(white.Alpha(0.3))
-				ui.Text(c, "还没有评论，快来抢沙发").FontSize(17).FontWeight(600).TextColor(white.Alpha(0.45))
+				ui.Text(c, locales.CommentsNone()).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.45))
 			}
 		})
 		return
@@ -202,12 +204,12 @@ func (a *app) commentsPane(c *ui.Context, tr *ytm.Track) {
 	scroll.Children(func() {
 		ui.Column(c).Gap(2).Children(func() {
 			if len(cs.hot) > 0 {
-				commentHeading(c, "精彩评论")
+				commentHeading(c, locales.CommentsTop())
 				for i := range cs.hot {
 					a.commentRow(c.Key(commentKey{true, cs.hot[i].ID}), &cs.hot[i], now)
 				}
 			}
-			commentHeading(c, "最新评论 "+count(cs.total))
+			commentHeading(c, locales.CommentsLatest(count(cs.total)))
 			for i := range cs.latest {
 				a.commentRow(c.Key(commentKey{false, cs.latest[i].ID}), &cs.latest[i], now)
 			}
@@ -218,15 +220,15 @@ func (a *app) commentsPane(c *ui.Context, tr *ytm.Track) {
 				switch {
 				case cs.loading:
 				case cs.err != "":
-					retry := ui.ButtonBase(c.Key("retry")).Padding(6, 14).Radius(999).Background(white.Alpha(0.1)).Label("重试")
+					retry := ui.ButtonBase(c.Key("retry")).Padding(6, 14).Radius(999).Background(white.Alpha(0.1)).Label(locales.Retry())
 					retry.Children(func() {
-						ui.Text(c, "加载失败，点按重试").FontSize(12.5).TextColor(white.Alpha(0.7))
+						ui.Text(c, locales.CommentsRetry()).FontSize(12.5).TextColor(white.Alpha(0.7))
 					})
 					if retry.Clicked() {
 						a.loadComments()
 					}
 				case !cs.more:
-					ui.Text(c, "没有更多评论了").FontSize(12).TextColor(white.Alpha(0.35))
+					ui.Text(c, locales.CommentsEnd()).FontSize(12).TextColor(white.Alpha(0.35))
 				}
 			})
 			end = ui.Box(c.Key("end")).Height(0).Bounds()
@@ -275,9 +277,9 @@ func (a *app) commentRow(c *ui.Context, cm *ytm.Comment, now time.Time) {
 // commentLike is a comment's thumb, with how many liked it, which likes it
 // or unlikes it: in red once liked.
 func (a *app) commentLike(c *ui.Context, cm *ytm.Comment) {
-	label, fg := "赞", white.Alpha(0.42)
+	label, fg := locales.CommentLike(), white.Alpha(0.42)
 	if cm.Liked {
-		label, fg = "取消赞", a.pal.accent
+		label, fg = locales.CommentUnlike(), a.pal.accent
 	}
 	b := ui.ButtonBase(c).Gap(4).Padding(3, 6).Margin(-3, -6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(label)
 	if b.Hovered() && !cm.Liked {
@@ -318,7 +320,7 @@ func (a *app) toggleCommentLike(id string) {
 		a.post(func() {
 			if err != nil && cs.thread == thread {
 				cs.setLiked(id, !like)
-				a.toast = "操作失败，请稍后再试"
+				a.toast = locales.ActionFailed()
 			}
 		})
 	}()
@@ -372,16 +374,16 @@ func commentTime(t, now time.Time) string {
 	y2, m2, d2 := now.Date()
 	switch {
 	case d < time.Minute:
-		return "刚刚"
+		return locales.TimeJustNow()
 	case d < time.Hour:
-		return fmt.Sprintf("%d分钟前", int(d/time.Minute))
+		return locales.TimeMinutesAgo(int(d / time.Minute))
 	case y1 == y2 && m1 == m2 && d1 == d2:
-		return t.Format("15:04")
+		return locales.TimeOfDay(t)
 	case now.AddDate(0, 0, -1).Format("20060102") == t.Format("20060102"):
-		return "昨天 " + t.Format("15:04")
+		return locales.TimeYesterday(t)
 	case y1 == y2:
-		return fmt.Sprintf("%d月%d日", m1, d1)
+		return locales.DateThisYear(t)
 	default:
-		return fmt.Sprintf("%d年%d月%d日", y1, m1, d1)
+		return locales.DateLong(t)
 	}
 }

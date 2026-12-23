@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // suggestDelay is how long typing pauses before suggestions are asked for.
@@ -60,30 +61,33 @@ func (a *app) dismissSuggestions() {
 	*s = suggestState{}
 }
 
+// suggestKey starts the key of a suggestion that completes the query.
+const suggestKey = "suggest:"
+
 // suggestionList is the first ten suggestions: searches that complete the
 // query, up to five, then pages, the kinds in the order YouTube Music
 // ranks them.
 func suggestionList(res ytm.Suggestions) []suggestion {
 	var queries []suggestion
 	for _, q := range res.Queries[:min(len(res.Queries), 5)] {
-		queries = append(queries, suggestion{"suggest:" + q, q, "", "搜索",
+		queries = append(queries, suggestion{suggestKey + q, q, "", locales.Search(),
 			route{page: pageSearch, query: q, kind: ytm.SearchSongs}})
 	}
 	byKind := map[string][]suggestion{}
 	for _, t := range res.Songs {
-		byKind["songs"] = append(byKind["songs"], suggestion{fmt.Sprint("song:", t.ID), t.Name, t.ArtistNames(), "单曲",
+		byKind["songs"] = append(byKind["songs"], suggestion{fmt.Sprint("song:", t.ID), t.Name, t.ArtistNames(), locales.SearchSong(),
 			route{page: pageSearch, query: t.Name, kind: ytm.SearchSongs}})
 	}
 	for _, ar := range res.Artists {
-		byKind["artists"] = append(byKind["artists"], suggestion{fmt.Sprint("artist:", ar.ID), ar.Name, "", "歌手",
+		byKind["artists"] = append(byKind["artists"], suggestion{fmt.Sprint("artist:", ar.ID), ar.Name, "", locales.Artist(),
 			route{page: pageArtist, id: ar.ID}})
 	}
 	for _, al := range res.Albums {
-		byKind["albums"] = append(byKind["albums"], suggestion{fmt.Sprint("album:", al.ID), al.Name, al.ArtistNames(), "专辑",
+		byKind["albums"] = append(byKind["albums"], suggestion{fmt.Sprint("album:", al.ID), al.Name, al.ArtistNames(), locales.Album(),
 			route{page: pageAlbum, id: al.ID}})
 	}
 	for _, pl := range res.Playlists {
-		byKind["playlists"] = append(byKind["playlists"], suggestion{fmt.Sprint("playlist:", pl.ID), pl.Name, pl.Creator.Nickname, "歌单",
+		byKind["playlists"] = append(byKind["playlists"], suggestion{fmt.Sprint("playlist:", pl.ID), pl.Name, pl.Creator.Nickname, locales.Playlist(),
 			route{page: pagePlaylist, id: pl.ID}})
 	}
 	out := queries
@@ -109,7 +113,7 @@ func (a *app) searchField(c *ui.Context) {
 		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted)
 		cb := ui.ComboboxBase(c.Key("search"), &a.query)
 		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索歌曲、歌手、专辑、视频").FontSize(13).Label("搜索")
+			Placeholder(locales.SearchPlaceholder()).FontSize(13).Label(locales.Search())
 		q := strings.TrimSpace(a.query)
 		s := &a.suggestions
 		switch {
@@ -135,10 +139,10 @@ func (a *app) searchField(c *ui.Context) {
 				return row
 			}
 			if q == "" {
-				panel.Label("搜索历史")
+				panel.Label(locales.SearchHistory())
 				ui.Row(c).Padding(2, 4, 2, 10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, "搜索历史").FontSize(12).TextColor(p.muted).Grow(1)
-					iconButton(c.Key("clear"), iconTrash, 14, p.muted, "清空搜索历史").KeepFocus().OnClick(a.clearSearchHistory)
+					ui.Text(c, locales.SearchHistory()).FontSize(12).TextColor(p.muted).Grow(1)
+					iconButton(c.Key("clear"), iconTrash, 14, p.muted, locales.SearchHistoryClear()).KeepFocus().OnClick(a.clearSearchHistory)
 				})
 				for _, h := range a.settings.SearchHistory {
 					option("history:"+h, h).Children(func() {
@@ -148,16 +152,17 @@ func (a *app) searchField(c *ui.Context) {
 				}
 				return
 			}
-			panel.Label("搜索建议")
+			panel.Label(locales.SearchSuggestions())
 			// The query first, which Enter searches as typed.
-			option("query", "搜索“"+q+"”").Children(func() {
+			option("query", locales.SearchFor(q)).Children(func() {
 				ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
-				ui.Text(c, "搜索“"+q+"”").FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, locales.SearchFor(q)).FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 			})
 			if s.query == q {
 				for _, sg := range s.items {
-					option(sg.key, sg.kind+"："+sg.name).Children(func() {
-						if sg.kind == "搜索" {
+					completes := strings.HasPrefix(sg.key, suggestKey)
+					option(sg.key, locales.SearchSuggestion(sg.kind, sg.name)).Children(func() {
+						if completes {
 							ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted)
 						}
 						ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
@@ -166,7 +171,7 @@ func (a *app) searchField(c *ui.Context) {
 								ui.Text(c, sg.detail).FontSize(11.5).TextColor(p.muted).SingleLine()
 							}
 						})
-						if sg.kind != "搜索" {
+						if !completes {
 							ui.Text(c, sg.kind).FontSize(11.5).TextColor(p.faint)
 						}
 					})

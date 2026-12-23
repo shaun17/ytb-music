@@ -10,6 +10,7 @@ import (
 
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // dailyArt is the cover of the day's songs: their first cover, blurred,
@@ -32,7 +33,7 @@ func (a *app) dailyArt(c *ui.Context, now time.Time, size float32) {
 			}})
 		ui.Column(c).Absolute().Left(size * 0.09).Bottom(size * 0.08).TextColor(white).Children(func() {
 			ui.Textf(c, "%d", now.Day()).FontSize(size * 0.44).FontWeight(300).LetterSpacing(-size * 0.02).FontFeatures("tnum").LineHeight(1)
-			ui.Textf(c, "%d月 · %s", now.Month(), weekday(now)).FontSize(max(11, size*0.075)).FontWeight(600).TextColor(white.Alpha(0.85))
+			ui.Text(c, locales.DateMonthWeekday(now)).FontSize(max(11, size*0.075)).FontWeight(600).TextColor(white.Alpha(0.85))
 		})
 	})
 }
@@ -52,7 +53,7 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 	inner := w - sidebarWidth - 2*pagePad
 	still := c.Preferences().ReduceMotion
 	art := a.art.get(ytm.Sized(songs[0].Album.PicURL, 600), true)
-	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label("快速精选").TextColor(white)
+	card := ui.ButtonBase(c.Key("daily")).Height(dailyHeight).Radius(dailyRadius).FocusRing(false).Label(locales.Daily()).TextColor(white)
 	hovered := card.Hovered()
 	ours, playing := a.dailyPlaying()
 
@@ -113,12 +114,12 @@ func (a *app) dailyCard(c *ui.Context, now time.Time) {
 		})
 		ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, dailyPadX).Gap(28).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				ui.Textf(c, "%d月%d日 %s · %s", now.Month(), now.Day(), weekday(now), a.dailyNote()).FontSize(12).FontWeight(600).LetterSpacing(0.3).TextColor(white.Alpha(0.66)).MaxLines(1)
-				ui.Text(c, "快速精选").FontSize(32).FontWeight(800).LetterSpacing(-0.8).LineHeight(1.15)
+				ui.Text(c, locales.DateToday(now)+" · "+a.dailyNote()).FontSize(12).FontWeight(600).LetterSpacing(0.3).TextColor(white.Alpha(0.66)).MaxLines(1)
+				ui.Text(c, locales.Daily()).FontSize(32).FontWeight(800).LetterSpacing(-0.8).LineHeight(1.15)
 				ui.Text(c, dailyArtists(songs)).FontSize(13).TextColor(white.Alpha(0.8)).MaxLines(1)
 				ui.Row(c).Gap(10).Margin(12, 0, 0, 0).Children(func() {
 					a.dailyPlayButton(c.Key("play"), songs, ours, playing)
-					if false && pillButton(c.Key("login"), iconUser, "登录", white.Alpha(0.16), white).Clicked() {
+					if false && pillButton(c.Key("login"), iconUser, locales.SignIn(), white.Alpha(0.16), white).Clicked() {
 						a.openLogin()
 					}
 				})
@@ -283,9 +284,9 @@ func dailyArtists(songs []ytm.Track) string {
 		}
 	}
 	if len(names) == 0 {
-		return fmt.Sprintf("今日 %d 首", len(songs))
+		return locales.DailySongs(len(songs))
 	}
-	return fmt.Sprintf("%s 等 %d 首", strings.Join(names, "、"), len(songs))
+	return locales.DailyArtists(strings.Join(names, locales.ListSeparator()), len(songs))
 }
 
 // dailyPlayButton plays the day's songs; while they play it says so, its
@@ -304,16 +305,19 @@ func (a *app) dailyPlayButton(c *ui.Context, songs []ytm.Track, ours, playing bo
 		pose.Scale = 0.95
 	}
 	b.AnimatePose(pose, ui.Snappy)
-	label := "播放"
-	// As wide hovered as not, its icon and its four characters: narrower,
-	// it would leave the pointer, and flicker between the two.
+	label := locales.Play()
+	// No narrower hovered than not, whatever its label's language, or it
+	// would leave the pointer, and flicker between the two.
+	if ours {
+		b.MinWidth(114).Justify(ui.Center)
+	}
 	switch {
 	case playing && b.Hovered():
-		label = "暂停播放"
+		label = locales.Pause()
 	case playing:
-		label = "正在播放"
+		label = locales.Playing()
 	case ours:
-		label = "继续播放"
+		label = locales.Resume()
 	}
 	b.Label(label)
 	b.Children(func() {
@@ -461,15 +465,15 @@ func drawRecord(p *ui.Painter, r ui.Rect, bmp *ui.Bitmap, angle float32) {
 }
 
 // dailyNote says, shortly, how the day's songs are picked.
-func (a *app) dailyNote() string { return "YouTube Music 精选" }
+func (a *app) dailyNote() string { return locales.DailyNote() }
 
 // dailyBlurb says whose taste the day's songs follow.
-func (a *app) dailyBlurb() string { return "大家都在听的歌，由 YouTube Music 挑选" }
+func (a *app) dailyBlurb() string { return locales.DailyBlurb() }
 
 func (a *app) dailyPage(c *ui.Context) {
 	loading := len(a.daily) == 0
 	if loading && !a.homeLoading {
-		a.centered(c, "暂时没有推荐", a.loadHome)
+		a.centered(c, locales.DailyNone(), a.loadHome)
 		return
 	}
 	now := c.Now()
@@ -481,7 +485,7 @@ func (a *app) dailyPage(c *ui.Context) {
 			a.dailyArt(c, now, 212)
 			ui.Column(c).Gap(8).Children(func() {
 				ui.Text(c, "YouTube Music").FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, "快速精选").FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+				ui.Text(c, locales.Daily()).FontSize(30).FontWeight(800).LetterSpacing(-0.6)
 				if loading {
 					s.text(c, 13, 1.3).Width(240)
 					ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
@@ -490,15 +494,15 @@ func (a *app) dailyPage(c *ui.Context) {
 					})
 					return
 				}
-				ui.Text(c, fmt.Sprintf("%d 首 · %s", len(songs), a.dailyBlurb())).FontSize(13).TextColor(p.muted)
+				ui.Text(c, locales.SongCount(len(songs))+" · "+a.dailyBlurb()).FontSize(13).TextColor(p.muted)
 				ui.Row(c).Gap(10).Margin(8, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, "播放全部", p.accent, p.onAccent).Clicked() {
+					if pillButton(c.Key("play"), iconPlay, locales.PlayAll(), p.accent, p.onAccent).Clicked() {
 						if a.pl.Shuffle() {
 							a.pl.ToggleShuffle()
 						}
 						a.pl.PlayQueue(songs, firstPlayable(songs))
 					}
-					if pillButton(c.Key("shuffle"), iconShuffle, "随机播放", p.hover.Over(p.bg), p.text).Clicked() {
+					if pillButton(c.Key("shuffle"), iconShuffle, locales.Shuffle(), p.hover.Over(p.bg), p.text).Clicked() {
 						if !a.pl.Shuffle() {
 							a.pl.ToggleShuffle()
 						}

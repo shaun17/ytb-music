@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 // copyText puts text on the clipboard; tests replace it.
@@ -13,7 +14,7 @@ var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.Te
 
 // songMenu is three dots that open the menu of tr.
 func (a *app) songMenu(c *ui.Context, tr *ytm.Track, size float32, color ui.Color) ui.Element {
-	b := iconButton(c, iconMore, size, color, "更多")
+	b := iconButton(c, iconMore, size, color, locales.More())
 	b.Menu(a.songItems(tr, ""))
 	return b
 }
@@ -29,21 +30,21 @@ func (a *app) songItems(tr *ytm.Track, pid string) func(m *ui.Menu) {
 			a.programItems(m, tr)
 			return
 		}
-		if tr.Playable() && m.Item("开启电台").Chosen() {
+		if tr.Playable() && m.Item(locales.RadioStart()).Chosen() {
 			a.startSongRadio(tr)
 		}
-		if tr.HasVideo() && m.Item("播放视频").Chosen() {
+		if tr.HasVideo() && m.Item(locales.PlayVideo()).Chosen() {
 			a.playVideoOf(tr)
 		}
 		m.Separator()
-		if m.Item("复制歌名").Chosen() {
+		if m.Item(locales.CopyTitle()).Chosen() {
 			copyText(tr.Name)
 		}
-		if m.Item("复制歌名和歌手").Chosen() {
+		if m.Item(locales.CopyTitleArtist()).Chosen() {
 			copyText(tr.Name + " - " + tr.ArtistNames())
 		}
 		m.Separator()
-		if m.Item("复制链接").Chosen() {
+		if m.Item(locales.CopyLink()).Chosen() {
 			copyText(tr.URL())
 		}
 		// Its artists' and album's pages, those YouTube Music has.
@@ -55,11 +56,11 @@ func (a *app) songItems(tr *ytm.Track, pid string) func(m *ui.Menu) {
 			m.Separator()
 		}
 		for _, ar := range tr.Artists {
-			if ar.ID != "" && m.Item("查看歌手："+ar.Name).Chosen() {
+			if ar.ID != "" && m.Item(locales.GoToArtist(ar.Name)).Chosen() {
 				a.openArtist(ar.ID)
 			}
 		}
-		if tr.Album.ID != "" && m.Item("查看专辑："+tr.Album.Name).Chosen() {
+		if tr.Album.ID != "" && m.Item(locales.GoToAlbum(tr.Album.Name)).Chosen() {
 			a.openPage(route{page: pageAlbum, id: tr.Album.ID})
 		}
 		a.playlistItems(m, tr, pid)
@@ -69,14 +70,14 @@ func (a *app) songItems(tr *ytm.Track, pid string) func(m *ui.Menu) {
 // programItems builds the menu of an episode: copying its title or the
 // link to its page, or opening its podcast's.
 func (a *app) programItems(m *ui.Menu, tr *ytm.Track) {
-	if m.Item("复制节目名").Chosen() {
+	if m.Item(locales.CopyEpisodeTitle()).Chosen() {
 		copyText(tr.Name)
 	}
-	if m.Item("复制链接").Chosen() {
+	if m.Item(locales.CopyLink()).Chosen() {
 		copyText(tr.URL())
 	}
 	m.Separator()
-	if m.Item("查看播客").Chosen() {
+	if m.Item(locales.GoToPodcast()).Chosen() {
 		a.openPage(route{page: pagePodcast, id: tr.PodcastID})
 	}
 }

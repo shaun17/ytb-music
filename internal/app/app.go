@@ -99,6 +99,7 @@ type app struct {
 	homeGen      int
 	cachedHome   *homeCache
 	homeSignedIn bool
+	homeLanguage string    // the language that load asked for its titles in
 	homeAt       time.Time // when what the home page shows was asked for
 
 	playlists  map[string]*ytm.Playlist
@@ -263,6 +264,8 @@ func Run() error {
 	}
 	a.useUpdater()
 	mygo.App.WhenReady(func() {
+		askInLanguage()
+		mygo.App.OnLocaleChanged(func(string) { a.languageChanged() })
 		a.settings = loadSettings()
 		a.silenceUpdates()
 		a.settings.applyAppearance()

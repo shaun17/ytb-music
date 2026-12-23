@@ -4,6 +4,10 @@
   "slug": "ytb-music",
   "version": "0.3.3",
   "out": "build",
+  "i18n": {
+    "dir": "locales",
+    "source": "en"
+  },
   "updates": {
     "publicKey": "jWXNFxpt9BjVvnp+K86gdPuXQSVDphY3rG9zQK/h17c=",
     "github": "shaun17/ytb-music"
@@ -15,7 +19,7 @@
     "entitlements": "entitlements.plist"
   },
   "linux": {
-    "comment": "YouTube Music 原生桌面客户端",
+    "comment": "A native desktop client for YouTube Music",
     "categories": [
       "AudioVideo",
       "Audio",
