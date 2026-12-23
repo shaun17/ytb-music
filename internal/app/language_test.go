@@ -48,6 +48,21 @@ func TestCatalogsComplete(t *testing.T) {
 	}
 }
 
+// A first language the app isn't written in gives English, whichever others
+// follow it in the listener's list: it went on to Chinese or Japanese.
+func TestLanguagesFor(t *testing.T) {
+	shipped := []string{"en", "ja", "zh-Hans", "zh-Hant"}
+	for first, want := range map[string]string{
+		"fr-FR": "en", "": "en", "en-GB": "en",
+		"ja-JP": "ja", "zh-Hans-US": "zh-Hans", "zh-HK": "zh-Hant",
+	} {
+		langs := languagesFor(first, shipped)
+		if got := langs[len(langs)-1]; langs[0] != "en" || got != want {
+			t.Errorf("%q offers %v, want %s", first, langs, want)
+		}
+	}
+}
+
 // Counts group by ten thousands in Chinese and Japanese, and by thousands
 // in English.
 func TestCountsByLanguage(t *testing.T) {

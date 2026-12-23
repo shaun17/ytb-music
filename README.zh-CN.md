@@ -4,7 +4,7 @@
 
 用 Go 和 [MyGo](https://github.com/egoist/mygo) 写的 YouTube Music 桌面客户端：界面由 MyGo 原生绘制，听歌、看 MV 都不启动 WebView。
 
-基于 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic) 的界面与播放器改写，数据来自 YouTube Music。界面有英语、简体中文、繁体中文和日语，跟随系统语言；系统是其他语言时显示英语。
+基于 [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic) 的界面与播放器改写，数据来自 YouTube Music。界面有英语、简体中文、繁体中文和日语，跟随系统的首选语言；首选是其他语言时显示英语。
 
 ![正在播放：同步歌词](docs/screenshots/now-playing.webp)
 

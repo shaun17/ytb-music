@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A desktop client for YouTube Music, written in Go with [MyGo](https://github.com/egoist/mygo): its interface is drawn natively by MyGo, and neither songs nor music videos start a WebView.
 
-It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic), with its music from YouTube Music. The interface is in English, Simplified and Traditional Chinese, and Japanese, whichever the system prefers, and in English for any other language.
+It reworks the interface and player of [mygo-cloudmusic](https://github.com/egoist/mygo-cloudmusic), with its music from YouTube Music. The interface is in English, Simplified and Traditional Chinese, and Japanese, following the system's first language, and in English when that is any other.
 
 ![Now Playing, with synced lyrics](docs/screenshots/now-playing.webp)
 
