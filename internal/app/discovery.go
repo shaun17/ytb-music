@@ -1,6 +1,7 @@
 package app
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -90,6 +91,26 @@ func (src editorialSource) relevant(title string) bool {
 	return false
 }
 
+// indianTitle finds the words that name Indian music in a playlist's
+// title. Indonesia's name in Chinese starts with India's.
+var indianTitle = regexp.MustCompile(`(?i)\b(india|indian|desi|bollywood|tollywood|kollywood|hindi|hindustani|carnatic|punjabi|bhangra|tamil|telugu|bhojpuri|haryanvi|marathi|gujarati|kannada|malayalam|bengali)\b|` +
+	`宝莱坞|寶萊塢|印地语|印地語|旁遮普|泰米尔|泰米爾|坦米爾|泰卢固|泰盧固|印度(?:[^尼]|$)`)
+
+// indian reports whether a playlist's title says it is of Indian music,
+// which home leaves out: YouTube's moods and picks mix it in.
+func indian(title string) bool { return indianTitle.MatchString(title) }
+
+// withoutIndian returns lists without those of Indian music.
+func withoutIndian(lists []ytm.Playlist) []ytm.Playlist {
+	var out []ytm.Playlist
+	for _, pl := range lists {
+		if !indian(pl.Name) {
+			out = append(out, pl)
+		}
+	}
+	return out
+}
+
 // Preserve the order within each source regardless of network completion.
 // Keep the pools separate until rotation so a large source cannot crowd
 // the others out of the first row.
@@ -100,7 +121,7 @@ func editorialMix(sources []editorialSource, day int) []ytm.Playlist {
 		wg.Go(func() {
 			lists, _ := ytm.EditorialPlaylists(src.genre, src.query)
 			for _, pl := range lists {
-				if src.relevant(pl.Name) {
+				if src.relevant(pl.Name) && !indian(pl.Name) {
 					pools[i] = append(pools[i], pl)
 				}
 			}
@@ -227,14 +248,15 @@ func (a *app) loadHome() {
 		}()
 	}
 	load(func() func() {
-		if first, err := ytm.FeaturedPlaylistsFirst(30); err == nil && len(first) > 0 {
+		if first, _ := ytm.FeaturedPlaylistsFirst(30); len(withoutIndian(first)) > 0 {
 			a.post(func() {
 				if a.homeGen == gen && len(a.featured) == 0 {
-					a.featured = first
+					a.featured = withoutIndian(first)
 				}
 			})
 		}
 		lists, _ := ytm.FeaturedPlaylists(30)
+		lists = withoutIndian(lists)
 		return func() {
 			if len(lists) > 0 {
 				a.featured = lists
@@ -310,8 +332,10 @@ func (a *app) loadHome() {
 	})
 }
 
-// homeRegions are the regions whose charts home mixes.
-var homeRegions = []string{"JP", "HK", "TW", "ZZ"}
+// homeRegions are the regions whose charts home mixes. The global chart
+// (ZZ) stays on the charts page: India's listeners outnumber the others',
+// and its artists, whom home's don't listen to, lead it.
+var homeRegions = []string{"JP", "HK", "TW", "US"}
 
 // mixArtists takes the artists of the regions' charts in turns, the
 // first of each before the second of any, each artist once: home leads

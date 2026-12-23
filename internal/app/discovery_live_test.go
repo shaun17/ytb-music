@@ -43,7 +43,7 @@ func TestLiveDiscovery(t *testing.T) {
 			t.Errorf("%s: no chart of artists", code)
 		}
 		t.Logf("%s: %d charts, %d playlists, %d artists, %s", code, len(charts), len(picks), len(artists), preview[0].Name)
-		if code != "US" {
+		if code != "ZZ" {
 			a.charts = append(a.charts, preview[0])
 		}
 	}
