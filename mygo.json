@@ -2,7 +2,7 @@
   "name": "YTB Music",
   "identifier": "com.ytbmusic.app",
   "slug": "ytb-music",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "out": "build",
   "updates": {
     "publicKey": "jWXNFxpt9BjVvnp+K86gdPuXQSVDphY3rG9zQK/h17c=",
