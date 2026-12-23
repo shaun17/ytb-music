@@ -16,6 +16,10 @@ import (
 // visitorData YouTube knows the app by, which would otherwise cost a round
 // trip before the first request.
 
+// homeVersion is of what home.json keeps: 3 since home leaves out Indian
+// music, which an older one may show.
+const homeVersion = 3
+
 type homeCache struct {
 	Version  int                `json:"version"`
 	Account  string             `json:"account,omitempty"`
@@ -71,7 +75,7 @@ func (a *app) loadHomeCache(signedIn bool) {
 		return
 	}
 	ytm.SetVisitorData(hc.Visitor, hc.VisitorAt)
-	if hc.Version != 2 || time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
+	if hc.Version != homeVersion || time.Since(hc.At) > homeCacheLife || hc.SignedIn != signedIn {
 		return
 	}
 	if signedIn {
@@ -121,7 +125,7 @@ func (a *app) restoreHome(hc *homeCache) {
 
 // saveHomeCache keeps what the home page shows, on a goroutine.
 func (a *app) saveHomeCache() {
-	hc := homeCache{Version: 2, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
+	hc := homeCache{Version: homeVersion, At: a.homeAt, SignedIn: a.homeSignedIn, Featured: a.featured, Albums: a.homeAlbums, Daily: a.daily, Discover: a.discover, Moods: a.moods,
 		Artists: a.topArtists, Releases: a.releases, Radios: a.radios}
 	if hc.SignedIn {
 		if a.profile == nil || a.profile.UserID == "" {

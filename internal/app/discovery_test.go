@@ -28,6 +28,19 @@ func TestDiscoveryRotation(t *testing.T) {
 	}
 }
 
+// Home leaves out playlists of Indian music by their titles, but not those
+// whose titles only look alike.
+func TestWithoutIndian(t *testing.T) {
+	for title, want := range map[string]bool{
+		"宝莱坞低保真音乐": true, "Desi Hip Hop Head Bop": true, "印度流行金曲": true, "热门印度": true, "Lofi Hindi": true,
+		"印度尼西亚流行音乐": false, "Desire": false, "Indie Chill": false, "Indiana Jones": false, "日本热门金曲": false,
+	} {
+		if got := indian(title); got != want {
+			t.Errorf("%s: %v", title, got)
+		}
+	}
+}
+
 // The cached recommendations of another signed-in account must stay hidden.
 func TestDiscoveryCacheOwner(t *testing.T) {
 	a := newTestApp()
