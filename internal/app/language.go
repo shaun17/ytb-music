@@ -1,6 +1,9 @@
 package app
 
 import (
+	"os"
+	"slices"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 
@@ -8,9 +11,35 @@ import (
 	"ytb-music/locales"
 )
 
-// The app shows the first of the system's languages it is written in, and
-// English for the others: MyGo chooses it among the catalogs of package
-// locales, and says when it changes.
+// The app shows the listener's first language, or English if it isn't
+// written in it, though a language further down their list may be: MyGo
+// would go on down the list, so it is offered only what the first matches.
+// It says when the language changes.
+
+// languagesFor are the languages, of those the app ships, to choose from
+// for a listener whose first is first: English, and the one it matches.
+func languagesFor(first string, shipped []string) []string {
+	if m := i18n.Match([]string{first}, shipped); m != "" && m != "en" {
+		return []string{"en", m}
+	}
+	return []string{"en"}
+}
+
+// chooseLanguage has MyGo show the listener's first language or English.
+// MYGO_LOCALE comes before the language macOS has for this app alone, and
+// that before the system's.
+func chooseLanguage() {
+	first := os.Getenv("MYGO_LOCALE")
+	if first == "" {
+		first = ownLanguage()
+	}
+	if preferred := mygo.App.PreferredLanguages(); first == "" && len(preferred) > 0 {
+		first = preferred[0]
+	}
+	if langs := languagesFor(first, i18n.Languages()); !slices.Equal(langs, mygo.App.Languages()) {
+		mygo.App.SetLanguages(langs...)
+	}
+}
 
 // titleLanguages are what YouTube calls the languages of the app.
 var titleLanguages = map[string]string{"en": "en", "zh-Hans": "zh-CN", "zh-Hant": "zh-TW", "ja": "ja"}

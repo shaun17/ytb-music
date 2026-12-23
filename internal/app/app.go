@@ -248,6 +248,7 @@ func Run() error {
 	if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
 		logCrashes(dir)
 	}
+	chooseLanguage()
 	a := &app{
 		playlists:  map[string]*ytm.Playlist{},
 		loadingPl:  map[string]bool{},
@@ -320,6 +321,8 @@ func Run() error {
 		a.win.OnMinimize(a.closeVideo)
 		// Shown or switched to the morning after, it shows the new day's.
 		a.win.OnFocus(a.freshenHome)
+		// Back from System Settings, the first language may be another.
+		a.win.OnFocus(chooseLanguage)
 		// Back from System Settings, or from signing in in a browser, the
 		// dialog asking how to sign in looks for the browsers again.
 		a.win.OnFocus(func() {
