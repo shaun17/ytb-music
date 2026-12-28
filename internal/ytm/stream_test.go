@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -25,6 +26,7 @@ func TestWhyASongDoesNotPlay(t *testing.T) {
 		want   error
 	}{
 		{"bot", 200, `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}`, ErrTryAgain},
+		{"bot unplayable", 200, `{"playabilityStatus":{"status":"UNPLAYABLE","reason":"Sign in to confirm you’re not a bot"}}`, ErrTryAgain},
 		{"failing", 503, ``, ErrTryAgain},
 		{"private", 200, `{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"This video is private"}}`, ErrUnavailable},
 		{"gone", 200, `{"playabilityStatus":{"status":"ERROR","reason":"This video is unavailable"}}`, ErrUnavailable},
@@ -35,6 +37,33 @@ func TestWhyASongDoesNotPlay(t *testing.T) {
 		if _, err := standardStream("test-" + tt.name); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
 		}
+	}
+}
+
+// A visitor YouTube refuses, as it does one in a few of those it hands out,
+// is not kept. Every song failed for as long as it was.
+func TestRefusedVisitor(t *testing.T) {
+	data, at := VisitorData()
+	defer func() {
+		resetVisitorData()
+		SetVisitorData(data, at)
+	}()
+	resetVisitorData()
+	SetVisitorData("spoiled", time.Now())
+	another := false
+	answers(t, func(url string) (int, string) {
+		switch {
+		case strings.Contains(url, "sw.js_data"):
+			another = true
+			return 200, `"CgtBQUFBQUFBQUFBQQ%3D%3D"`
+		case !another:
+			return 400, `{"error":{"message":"Precondition check failed."}}`
+		}
+		return 200, `{"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"itag":140,"url":"https://example.com/a","contentLength":"9"}]}}`
+	})
+	defer ForgetStream("test-visitor")
+	if _, err := standardStream("test-visitor"); err != nil {
+		t.Error(err)
 	}
 }
 

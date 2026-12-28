@@ -36,14 +36,15 @@ func playerOf(id string) (*player, error) {
 		if p.reason == "" {
 			p.reason = text(dig(ps, "errorScreen", "playerErrorMessageRenderer", "reason"))
 		}
-		if p.status == "LOGIN_REQUIRED" {
-			// Not kept, and the next try comes as another visitor: "Sign in
-			// to confirm you're not a bot" is not the song's fault, as a
-			// private video or one for adults is.
+		// Neither is kept, and the next try comes as another visitor. "Sign
+		// in to confirm you're not a bot", which comes as UNPLAYABLE too, is
+		// not the song's fault, as a private video or one for adults is.
+		if strings.Contains(p.reason, "not a bot") {
 			resetVisitorData()
-			if strings.Contains(p.reason, "not a bot") {
-				return nil, fmt.Errorf("%w: %s", ErrTryAgain, p.reason)
-			}
+			return nil, fmt.Errorf("%w: %s", ErrTryAgain, p.reason)
+		}
+		if p.status == "LOGIN_REQUIRED" {
+			resetVisitorData()
 			return nil, fmt.Errorf("%w: %s", ErrUnavailable, p.reason)
 		}
 		if p.status != "OK" {

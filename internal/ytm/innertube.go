@@ -189,7 +189,7 @@ func callPlayer(id string) (any, error) {
 // fresh visitorData if YouTube refuses the one it had.
 func post(url string, body map[string]any, client func(vd string) (map[string]any, http.Header)) (any, error) {
 	var err error
-	for try := 0; try < 2; try++ {
+	for range 2 {
 		vd := visitorData()
 		c, h := client(vd)
 		payload := make(map[string]any, len(body)+1)
@@ -198,12 +198,11 @@ func post(url string, body map[string]any, client func(vd string) (map[string]an
 		}
 		payload["context"] = map[string]any{"client": c}
 		var v any
-		var status int
-		v, status, err = postJSON(url, payload, h, vd)
+		v, _, err = postJSON(url, payload, h, vd)
 		if err == nil {
 			return v, nil
 		}
-		if status != 401 && status != 403 {
+		if !refusesVisitor(err) {
 			break
 		}
 		dropVisitorData(vd)
