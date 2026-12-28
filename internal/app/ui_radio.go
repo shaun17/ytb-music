@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -102,10 +103,10 @@ func (a *app) likedPlaylist() string {
 }
 
 // radioFeed returns what gives the radio name more tracks: it loads them
-// on a goroutine, and gives them to got on the main thread, none if it
-// cannot.
-func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
-	return func(got func([]ytm.Track)) {
+// on a goroutine, and gives them to got on the main thread, or why it
+// cannot, once it has waited for the network a while.
+func (a *app) radioFeed(name string) func(got func([]ytm.Track, error)) {
+	return func(got func([]ytm.Track, error)) {
 		var fetch func() ([]ytm.Track, error)
 		switch {
 		case strings.HasPrefix(name, songRadioPrefix):
@@ -142,27 +143,25 @@ func (a *app) radioFeed(name string) func(got func([]ytm.Track)) {
 			// More like the last song queued, from the song it began with.
 			q, pid := a.pl.Queue(), a.likedPlaylist()
 			if len(q) == 0 || pid == "" {
-				got(nil)
+				got(nil, nil)
 				return
 			}
 			start, last := q[0].ID, q[len(q)-1].ID
 			fetch = func() ([]ytm.Track, error) { return ytm.HeartMode(last, start, pid) }
 		default:
-			got(nil)
+			got(nil, nil)
 			return
 		}
 		go func() {
 			// The FM gives a song or three at a time, some of them VIP
 			// songs the listener may not play: ask again for those.
-			var tracks []ytm.Track
-			for tries := 0; tries < 3 && len(tracks) == 0; tries++ {
-				more, err := fetch()
-				if err != nil {
-					break
-				}
+			var tracks, more []ytm.Track
+			var err error
+			for tries := 0; tries < 3 && len(tracks) == 0 && err == nil; tries++ {
+				more, err = ytm.Patiently(context.Background(), fetch)
 				tracks = playable(more)
 			}
-			a.post(func() { got(tracks) })
+			a.post(func() { got(tracks, err) })
 		}()
 	}
 }
@@ -251,7 +250,7 @@ func (a *app) playFM() {
 	gen := a.pl.BeginSelection()
 	a.selection, a.radioStarting, a.startingPl = gen, name, ""
 	feed := a.radioFeed(name)
-	feed(func(tracks []ytm.Track) {
+	feed(func(tracks []ytm.Track, _ error) {
 		if a.pl.Selection() != gen {
 			return
 		}

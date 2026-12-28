@@ -19,6 +19,7 @@ func (a *app) boot() {
 	a.homeLoading = true
 	go func() {
 		var prof *ytm.Profile
+		var failed error
 		header := youtubeCookies()
 		cookies := ytm.SetCookies(header)
 		// What the home page showed last time shows at once, and the new
@@ -29,16 +30,50 @@ func (a *app) boot() {
 		})
 		if cookies && ytm.RestoreSession() {
 			dumpCookies(header)
-			p, err := ytm.Account()
+			p, err := accountOf()
 			switch {
 			case err == nil && p == nil:
 				ytm.ClearSession() // expired
 			case err == nil:
 				prof = p
 			}
+			failed = err
 		}
 		a.post(func() { a.signedIn(prof) })
+		if failed != nil {
+			a.signInLate()
+		}
 	}()
+}
+
+// accountOf asks whose the cookies are; tests replace it.
+var accountOf = ytm.Account
+
+// lateSignIn is how long signInLate waits before it first asks, then twice
+// as long each time, up to a minute.
+var lateSignIn = 2 * time.Second
+
+// signInLate asks who is signed in until YouTube answers, when it did not
+// as the app started: until then the app shows nobody signed in.
+func (a *app) signInLate() {
+	for wait := lateSignIn; ytm.SignedIn(); wait = min(2*wait, time.Minute) {
+		time.Sleep(wait)
+		prof, err := accountOf()
+		if err != nil {
+			continue
+		}
+		a.post(func() {
+			// Unless they signed in, or out, by themselves meanwhile.
+			if a.profile != nil || !ytm.SignedIn() {
+				return
+			}
+			if prof == nil {
+				ytm.ClearSession() // expired
+			}
+			a.signedIn(prof)
+		})
+		return
+	}
 }
 
 // preparePremium works out YouTube's player ahead of the first song, for
@@ -63,6 +98,7 @@ func (a *app) signedIn(prof *ytm.Profile) {
 		a.loadingPl = map[string]bool{}
 		a.playlists = map[string]*ytm.Playlist{}
 		a.plErr = map[string]string{}
+		a.plRest = nil
 		a.homeAt = time.Time{}
 		a.homeLoading = false
 	}

@@ -22,6 +22,7 @@ import (
 // measures the spectrum of what it decodes, for the visualizers.
 type m4aStream struct {
 	dl      *download
+	file    *downloadFile
 	dec     audio.Decoder
 	pos     int64 // the frame decoded next
 	spec    *spectrum
@@ -30,12 +31,13 @@ type m4aStream struct {
 }
 
 func openM4AStream(dl *download) (*m4aStream, error) {
-	dec, err := mp4.NewDecoder(&downloadFile{d: dl})
+	file := &downloadFile{d: dl}
+	dec, err := mp4.NewDecoder(file)
 	if err != nil {
 		return nil, err
 	}
 	dec = resample(dec)
-	s := &m4aStream{dl: dl, dec: dec, drop: dl.Close}
+	s := &m4aStream{dl: dl, file: file, dec: dec, drop: dl.Close}
 	s.spec = newSpectrum(dec.SampleRate(), max(dec.Len(), 0))
 	return s, nil
 }
@@ -62,6 +64,7 @@ func (s *m4aStream) SetPosition(frame int64) error {
 }
 
 func (s *m4aStream) source() (*download, *spectrum) { return s.dl, s.spec }
+func (s *m4aStream) starved() bool                  { return s.file.starved() }
 
 func (s *m4aStream) Close() error {
 	s.closeMu.Do(s.drop)
@@ -72,8 +75,21 @@ func (s *m4aStream) Close() error {
 // the bytes asked of it: the MP4 decoder reads the header, then each
 // fragment as it plays.
 type downloadFile struct {
-	d   *download
-	pos int64
+	d     *download
+	pos   int64
+	since time.Time // when it began to wait for bytes, or zero; d.mu guards it
+}
+
+// starvedAfter is how long the decoder waits for bytes before what plays
+// runs out of the second or so decoded ahead.
+const starvedAfter = 1300 * time.Millisecond
+
+// starved reports whether what plays has run out, waiting for the song to
+// come in.
+func (f *downloadFile) starved() bool {
+	f.d.mu.Lock()
+	defer f.d.mu.Unlock()
+	return !f.since.IsZero() && time.Since(f.since) > starvedAfter
 }
 
 func (f *downloadFile) size() (int64, error) {
@@ -99,8 +115,12 @@ func (f *downloadFile) ReadAt(b []byte, off int64) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for d.n < want && !d.done {
+		if f.since.IsZero() {
+			f.since = time.Now()
+		}
 		d.cond.Wait()
 	}
+	f.since = time.Time{}
 	n, err := d.readAt(b, off)
 	if n < len(b) {
 		if err == nil {
@@ -153,33 +173,46 @@ const (
 func ranged(url string) bool { return strings.Contains(url, ".googlevideo.com/") }
 
 // fetchRanges fetches the whole song, of d.size bytes, a range at a time,
-// trying a range again where it broke off, twice.
+// trying a range again from where it broke off, less and less often, until
+// nothing has come in for as long as patience lasts.
 func (d *download) fetchRanges(ctx context.Context, url string) error {
+	end, try, last := int64(-1), 0, time.Now()
 	for off := int64(0); off < d.size; {
-		size := int64(rangeSize)
-		if off == 0 {
-			size = firstRange
-		}
-		end := min(off+size, d.size) - 1
-		var err error
-		for range 3 {
-			var got int64
-			got, err = d.fetchRange(ctx, url, off, end)
-			off += got
-			if err == nil || ctx.Err() != nil {
-				break
+		if off > end {
+			size := int64(rangeSize)
+			if off == 0 {
+				size = firstRange
 			}
+			end = min(off+size, d.size) - 1
 		}
-		if err != nil {
+		got, err := d.fetchRange(ctx, url, off, end)
+		off += got
+		if got > 0 {
+			try, last = 0, time.Now()
+		}
+		if err == nil {
+			continue
+		}
+		if refused(err) || time.Since(last) > patience || !pause(ctx, try) {
 			return err
 		}
+		try++
 	}
 	return nil
 }
 
 // fetchRange fetches the bytes from to to of the song, and returns how many
-// came.
-func (d *download) fetchRange(ctx context.Context, url string, from, to int64) (int64, error) {
+// came. A server that sends nothing for stallAfter it gives up on.
+func (d *download) fetchRange(ctx context.Context, url string, from, to int64) (n int64, err error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(stallAfter, func() { cancel(errStalled) })
+	defer stall.Stop()
+	defer func() {
+		if err != nil && context.Cause(ctx) == errStalled {
+			err = errStalled
+		}
+	}()
 	req, err := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s&range=%d-%d", url, from, to), nil)
 	if err != nil {
 		return 0, err
@@ -192,7 +225,7 @@ func (d *download) fetchRange(ctx context.Context, url string, from, to int64) (
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
-		return 0, errors.New(res.Status)
+		return 0, statusError(res.StatusCode)
 	}
 	var got int64
 	want := to - from + 1
@@ -200,6 +233,7 @@ func (d *download) fetchRange(ctx context.Context, url string, from, to int64) (
 	for got < want {
 		n, err := res.Body.Read(buf[:min(int64(len(buf)), want-got)])
 		if n > 0 {
+			stall.Reset(stallAfter)
 			d.write(buf[:n])
 			got += int64(n)
 		}

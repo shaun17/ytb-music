@@ -317,7 +317,7 @@ func TestBetterStreamGivesWay(t *testing.T) {
 		return &ytm.Stream{URL: good.URL, Size: int64(len(b)), Type: "m4a", Level: "standard"}, nil
 	}
 	p := &Player{}
-	info, s, err := p.open(ytm.Track{ID: "1"}, "exhigh")
+	info, s, err := p.open(t.Context(), ytm.Track{ID: "1"}, "exhigh")
 	if err != nil {
 		t.Fatal(err)
 	}

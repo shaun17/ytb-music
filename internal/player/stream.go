@@ -109,7 +109,7 @@ func (d *download) run(ctx context.Context, url string) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		finish(errors.New(res.Status))
+		finish(statusError(res.StatusCode))
 		return
 	}
 	buf := make([]byte, 64<<10)
@@ -229,6 +229,14 @@ func (d *download) release() {
 	d.file, d.data, d.n, d.part = nil, nil, 0, ""
 }
 
+// failure returns what broke the download off, or nil while it goes on or
+// once the song has all come in.
+func (d *download) failure() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.err
+}
+
 // Progress returns the share of the song downloaded so far.
 func (d *download) Progress() float64 {
 	d.mu.Lock()
@@ -282,13 +290,24 @@ type stream interface {
 	Close() error
 	// source returns the download decoded, and its spectrum.
 	source() (*download, *spectrum)
+	// starved reports whether what plays has run out, waiting for the
+	// song to come in.
+	starved() bool
 }
 
 // openStream opens the song dl fetches: AAC in MP4, as YouTube serves it.
 // durationMs is what the catalogue says it lasts, which the file's own
-// index says better.
+// index says better. It fails with what broke the download off, if that is
+// why.
 func openStream(dl *download, durationMs int64) (stream, error) {
-	return openM4AStream(dl)
+	s, err := openM4AStream(dl)
+	if err != nil {
+		if cause := dl.failure(); cause != nil {
+			err = cause
+		}
+		return nil, err
+	}
+	return s, nil
 }
 
 // openShared opens a second stream of what dl fetches, for decoding apart

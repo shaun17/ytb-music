@@ -104,7 +104,7 @@ func TestRadioCard(t *testing.T) {
 
 	a.radioStarting = ""
 	a.pl.Cue([]ytm.Track{{ID: "1", Name: "以父之名"}})
-	a.pl.AttachRadio(name, func(func([]ytm.Track)) {})
+	a.pl.AttachRadio(name, func(func([]ytm.Track, error)) {})
 	tt.Frame()
 	tt.ClickAt(x, y)
 	tt.Frame()

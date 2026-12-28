@@ -968,6 +968,16 @@ func (msgs Messages) PlaylistFailedLater() string {
 	return Catalog.Format(msgs.locale, "playlistFailedLater", nil)
 }
 
+// PlaylistRestFailed says "Couldn’t load the rest of the songs"
+// in the language the app shows.
+func PlaylistRestFailed() string { return In(i18n.Locale()).PlaylistRestFailed() }
+
+// PlaylistRestFailed says "Couldn’t load the rest of the songs"
+// in the language of msgs.
+func (msgs Messages) PlaylistRestFailed() string {
+	return Catalog.Format(msgs.locale, "playlistRestFailed", nil)
+}
+
 // PlaylistUnplayable says "Nothing in this playlist can be played"
 // in the language the app shows.
 func PlaylistUnplayable() string { return In(i18n.Locale()).PlaylistUnplayable() }
@@ -2596,6 +2606,16 @@ func (msgs Messages) LyricsNone() string {
 	return Catalog.Format(msgs.locale, "lyricsNone", nil)
 }
 
+// LyricsFailed says "Couldn’t load the lyrics"
+// in the language the app shows.
+func LyricsFailed() string { return In(i18n.Locale()).LyricsFailed() }
+
+// LyricsFailed says "Couldn’t load the lyrics"
+// in the language of msgs.
+func (msgs Messages) LyricsFailed() string {
+	return Catalog.Format(msgs.locale, "lyricsFailed", nil)
+}
+
 // LyricsInstrumental says "Instrumental"
 // in the language the app shows.
 func LyricsInstrumental() string { return In(i18n.Locale()).LyricsInstrumental() }
@@ -2936,6 +2956,26 @@ func SongUnavailable() string { return In(i18n.Locale()).SongUnavailable() }
 // in the language of msgs.
 func (msgs Messages) SongUnavailable() string {
 	return Catalog.Format(msgs.locale, "songUnavailable", nil)
+}
+
+// SongSkipped says "Skipped “{name}”: it can’t be played"
+// in the language the app shows.
+func SongSkipped(name string) string { return In(i18n.Locale()).SongSkipped(name) }
+
+// SongSkipped says "Skipped “{name}”: it can’t be played"
+// in the language of msgs.
+func (msgs Messages) SongSkipped(name string) string {
+	return Catalog.Format(msgs.locale, "songSkipped", map[string]any{"name": name})
+}
+
+// ConnectionTrouble says "Can’t reach YouTube right now. Press play to try again"
+// in the language the app shows.
+func ConnectionTrouble() string { return In(i18n.Locale()).ConnectionTrouble() }
+
+// ConnectionTrouble says "Can’t reach YouTube right now. Press play to try again"
+// in the language of msgs.
+func (msgs Messages) ConnectionTrouble() string {
+	return Catalog.Format(msgs.locale, "connectionTrouble", nil)
 }
 
 // Fm says "Personal FM"

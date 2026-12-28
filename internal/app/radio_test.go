@@ -35,7 +35,7 @@ func TestExitHeartMode(t *testing.T) {
 	a.settings = defaultSettings()
 	a.profile = &ytm.Profile{UserID: "1", Nickname: "听众"}
 	a.pl.Cue([]ytm.Track{{ID: "1", Name: "晚风"}, {ID: "2", Name: "推荐的歌"}})
-	a.pl.AttachRadio(heartRadio, func(got func([]ytm.Track)) {})
+	a.pl.AttachRadio(heartRadio, func(got func([]ytm.Track, error)) {})
 	a.route = route{page: pageFM}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -50,7 +50,7 @@ func TestExitHeartMode(t *testing.T) {
 		t.Errorf("card still on: %q", tt.Texts())
 	}
 
-	a.pl.AttachRadio(heartRadio, func(got func([]ytm.Track)) {})
+	a.pl.AttachRadio(heartRadio, func(got func([]ytm.Track, error)) {})
 	a.nowPlaying = true
 	tt.Advance(time.Second)
 	tt.Frame()

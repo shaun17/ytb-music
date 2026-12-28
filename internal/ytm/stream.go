@@ -29,7 +29,7 @@ func playerOf(id string) (*player, error) {
 	return playerCache.get(Language+"/"+Region+"/"+id, func() (*player, error) {
 		resp, err := callPlayer(id)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrTryAgain, err)
 		}
 		ps := dig(resp, "playabilityStatus")
 		p := &player{status: str(ps, "status"), reason: str(ps, "reason")}
@@ -37,9 +37,13 @@ func playerOf(id string) (*player, error) {
 			p.reason = text(dig(ps, "errorScreen", "playerErrorMessageRenderer", "reason"))
 		}
 		if p.status == "LOGIN_REQUIRED" {
-			// "Sign in to confirm you're not a bot": not the song's fault,
-			// so not kept, and the next try comes as another visitor.
+			// Not kept, and the next try comes as another visitor: "Sign in
+			// to confirm you're not a bot" is not the song's fault, as a
+			// private video or one for adults is.
 			resetVisitorData()
+			if strings.Contains(p.reason, "not a bot") {
+				return nil, fmt.Errorf("%w: %s", ErrTryAgain, p.reason)
+			}
 			return nil, fmt.Errorf("%w: %s", ErrUnavailable, p.reason)
 		}
 		if p.status != "OK" {
@@ -59,6 +63,15 @@ func playerOf(id string) (*player, error) {
 		}
 		return p, nil
 	})
+}
+
+// ForgetStream forgets where a track streams, for SongURL to ask anew: its
+// URL stopped working before its time, as it may once the listener's
+// address changes.
+func ForgetStream(id string) {
+	key := Language + "/" + Region + "/" + id
+	playerCache.drop(key)
+	premiumCache.drop(key)
 }
 
 // gainOf returns how many dB to change a stream by to sound as loud as

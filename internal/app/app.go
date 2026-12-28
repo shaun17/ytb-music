@@ -13,6 +13,7 @@ import (
 	"ytb-music/internal/browsercookies"
 	"ytb-music/internal/player"
 	"ytb-music/internal/ytm"
+	"ytb-music/locales"
 )
 
 type pageKind int
@@ -105,6 +106,7 @@ type app struct {
 	playlists  map[string]*ytm.Playlist
 	loadingPl  map[string]bool
 	plErr      map[string]string
+	plRest     map[string]string // where the rest of a playlist that did not load goes on, by ID
 	artists    map[string]*artistData
 	artistTab  int // what an artist's page lists: artistHot, artistLatest, artistAlbums or artistEvents
 	albums     map[string]*albumData
@@ -278,6 +280,10 @@ func Run() error {
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
+		if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
+			a.pl.Log = playbackLog(dir)
+		}
+		a.pl.Skipped = func(t ytm.Track) { a.toast = locales.SongSkipped(t.Name) }
 		if dir, err := mygo.App.Path(mygo.PathCache); err == nil {
 			ytm.PlayerCacheDir = filepath.Join(dir, "player")
 		}

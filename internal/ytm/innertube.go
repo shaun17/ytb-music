@@ -165,12 +165,13 @@ func callLocalized(endpoint string, body map[string]any, language string) (any, 
 }
 
 // callPlayer asks the visionOS client for a video's streams: its formats
-// come as plain URLs that serve whole.
+// come as plain URLs that serve whole. It asks in English, to tell why a
+// video does not play by what YouTube says.
 func callPlayer(id string) (any, error) {
 	body := map[string]any{"videoId": id, "contentCheckOk": true, "racyCheckOk": true}
 	return post(playerAPI, body, func(vd string) (map[string]any, http.Header) {
 		client := map[string]any{
-			"clientName": visionName, "clientVersion": visionVer, "hl": Language, "gl": Region,
+			"clientName": visionName, "clientVersion": visionVer, "hl": "en", "gl": Region,
 			"deviceMake": "Apple", "deviceModel": "RealityDevice14,1",
 			"osName": "visionOS", "osVersion": "1.3.21O771",
 		}
@@ -240,9 +241,9 @@ func postJSON(url string, payload any, h http.Header, vd string) (any, int, erro
 	jerr := json.Unmarshal(data, &v)
 	if resp.StatusCode != 200 {
 		if msg := str(v, "error", "message"); msg != "" {
-			return nil, resp.StatusCode, fmt.Errorf("ytm: %s: %s", resp.Status, msg)
+			return nil, resp.StatusCode, &httpError{resp.StatusCode, resp.Status + ": " + msg}
 		}
-		return nil, resp.StatusCode, fmt.Errorf("ytm: %s", resp.Status)
+		return nil, resp.StatusCode, &httpError{resp.StatusCode, resp.Status}
 	}
 	if jerr != nil {
 		return nil, resp.StatusCode, fmt.Errorf("ytm: %w", jerr)
@@ -268,7 +269,7 @@ func get(url string, ua string) ([]byte, int, error) {
 		return nil, resp.StatusCode, err
 	}
 	if resp.StatusCode != 200 {
-		return nil, resp.StatusCode, fmt.Errorf("ytm: GET %s: %s", url, resp.Status)
+		return nil, resp.StatusCode, &httpError{resp.StatusCode, "GET " + url + ": " + resp.Status}
 	}
 	return body, resp.StatusCode, nil
 }
@@ -341,6 +342,13 @@ func (c *ttlCache[V]) evict() {
 	if oldest != "" {
 		delete(c.entries, oldest)
 	}
+}
+
+// drop drops the value of key.
+func (c *ttlCache[V]) drop(key string) {
+	c.mu.Lock()
+	delete(c.entries, key)
+	c.mu.Unlock()
 }
 
 // clear drops every value kept.

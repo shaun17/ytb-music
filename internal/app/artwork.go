@@ -15,6 +15,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	_ "golang.org/x/image/webp"
+
+	"ytb-music/internal/ytm"
 )
 
 // artwork is a cover, decoded and ready to draw, with what the player
@@ -24,6 +26,8 @@ type artwork struct {
 	backdrop *ui.Bitmap
 	tint     ui.Color // the cover's most vivid color
 	failed   bool
+	again    time.Time // when a failed one may load again, or zero for never
+	tries    int       // how many times a failed one failed
 	used     time.Time // when it was last asked for
 	size     int       // the bytes it keeps: its data, and the backdrop's pixels
 }
@@ -103,6 +107,9 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	now := c.now()
 	if a, ok := c.art[key]; ok {
 		a.used = now
+		if a.failed && !a.again.IsZero() && !now.Before(a.again) {
+			c.load(key, url, backdrop, a.tries)
+		}
 		return a
 	}
 	if a := c.gone[key].Value(); a != nil {
@@ -111,13 +118,24 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 		c.add(key, a)
 		return a
 	}
+	c.load(key, url, backdrop, 0)
+	return nil
+}
+
+// artRetry is how long after the network failed a cover it loads again,
+// while it shows: twice as long each time, up to 64 times.
+const artRetry = 5 * time.Second
+
+// load loads the cover at url as key, unless it is loading, after it failed
+// tries times.
+func (c *artCache) load(key, url string, backdrop bool, tries int) {
 	if c.busy[key] {
-		return nil
+		return
 	}
 	c.busy[key] = true
 	go func() {
 		c.sem <- struct{}{}
-		bmp, img, size, err := loadArt(url)
+		bmp, img, size, err := fetchArt(url)
 		<-c.sem
 		var blurred *image.RGBA
 		var tint ui.Color
@@ -130,7 +148,14 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 		c.post(func() {
 			delete(c.busy, key)
 			if err != nil {
-				c.add(key, &artwork{failed: true, used: c.now()})
+				a := &artwork{failed: true, tries: tries + 1, used: c.now()}
+				if ytm.Passing(err) {
+					wait := artRetry << min(tries, 6)
+					a.again = a.used.Add(wait)
+					// The frame drawn then asks for it, if it still shows.
+					time.AfterFunc(wait, func() { c.post(func() {}) })
+				}
+				c.add(key, a)
 				return
 			}
 			a := &artwork{bmp: bmp, tint: tint, used: c.now(), size: size}
@@ -144,12 +169,14 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 			time.AfterFunc(artRelease, func() { mygo.RunOnMain(bmp.ReleasePixels) })
 		})
 	}()
-	return nil
 }
 
 // artRelease is how long a cover keeps its pixels once loaded: past the
 // frame that first shows it, and the smaller copies it shows from there.
 const artRelease = 2 * time.Second
+
+// fetchArt is loadArt, but in tests.
+var fetchArt = loadArt
 
 // loadArt fetches the cover at url, as a bitmap to draw and an image to
 // measure, with the bytes of its data.

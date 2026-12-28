@@ -35,6 +35,11 @@ func (p *Player) SetLyrics(lines []lyrics.Line) {
 	p.lyrics, p.lyricsLoaded = lines, true
 }
 
+// FailLyrics makes the current track's lyrics ones that did not load.
+func (p *Player) FailLyrics() {
+	p.lyrics, p.plainLyrics, p.lyricsLoaded, p.lyricsFailed = nil, nil, true, true
+}
+
 // Hold makes the player play at pos with nothing to play: its position
 // stays there.
 func (p *Player) Hold(pos time.Duration) {

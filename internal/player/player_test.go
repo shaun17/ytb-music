@@ -125,9 +125,9 @@ func TestRadioRefills(t *testing.T) {
 	p := &Player{at: -1}
 	p.Cue([]ytm.Track{{ID: "1"}, {ID: "2"}})
 	asked := 0
-	p.AttachRadio("fm:DEFAULT", func(got func([]ytm.Track)) {
+	p.AttachRadio("fm:DEFAULT", func(got func([]ytm.Track, error)) {
 		asked++
-		got([]ytm.Track{{ID: "2"}, {ID: "3"}})
+		got([]ytm.Track{{ID: "2"}, {ID: "3"}}, nil)
 	})
 	if asked != 1 || len(p.Queue()) != 3 || p.Queue()[2].ID != "3" {
 		t.Fatalf("asked %d, queue %v", asked, p.Queue())
@@ -206,7 +206,7 @@ func TestEndRadio(t *testing.T) {
 	p.Cue([]ytm.Track{{ID: "1"}, {ID: "2"}, {ID: "3"}, {ID: "4"}})
 	p.at, p.track = 1, &p.queue[1]
 	asked := 0
-	p.AttachRadio("heart", func(got func([]ytm.Track)) { asked++ })
+	p.AttachRadio("heart", func(got func([]ytm.Track, error)) { asked++ })
 	p.EndRadio()
 	if p.Radio() != "" || p.Current().ID != "2" {
 		t.Fatalf("radio %q, current %v", p.Radio(), p.Current())

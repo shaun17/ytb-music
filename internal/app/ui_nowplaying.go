@@ -522,6 +522,16 @@ func (a *app) paneTab(c *ui.Context, i int, label string) {
 	}
 }
 
+// lyricsFailed says the lyrics did not load, with a button to try again.
+func (a *app) lyricsFailed(c *ui.Context) {
+	ui.Column(c).Center().Gap(18).Children(func() {
+		ui.Text(c, locales.LyricsFailed()).FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
+		if pillButton(c.Key("retry-lyrics"), nil, locales.Retry(), white.Alpha(0.14), white).Clicked() {
+			a.pl.LoadLyrics()
+		}
+	})
+}
+
 // lyricsPane shows the lyrics of tr in the pane, w wide, in a view h
 // high: set smaller as the pane narrows.
 func (a *app) lyricsPane(c *ui.Context, tr *ytm.Track, h, w float32) {
@@ -547,11 +557,15 @@ func (a *app) lyricsPane(c *ui.Context, tr *ytm.Track, h, w float32) {
 		if loaded {
 			col.Center()
 		}
-		dim, _ := a.quietShown(c, col, tr, lines, loaded)
+		dim, _ := a.quietShown(c, col, tr, lines, loaded && !pl.LyricsFailed())
 		quietUnder(col, dim)
 		col.Children(func() {
 			if !loaded {
 				lyricsSkeleton(c, npShimmer(c))
+				return
+			}
+			if pl.LyricsFailed() {
+				a.lyricsFailed(c)
 				return
 			}
 			ui.Text(c, locales.LyricsNone()).FontSize(24).FontWeight(700).TextColor(white.Alpha(0.4))
