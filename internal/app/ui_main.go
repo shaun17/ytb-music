@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"runtime"
 	"slices"
 	"time"
@@ -451,6 +452,7 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 	}
 	a.loadingPl[id] = true
 	delete(a.plErr, id)
+	delete(a.plRest, id)
 	gen := a.accountGen
 	go func() {
 		pl, token, err := playlistStart(id)
@@ -466,32 +468,60 @@ func (a *app) loadPlaylist(id string, thenPlay bool) {
 		if err != nil || pl == nil {
 			return
 		}
-		// The rest comes a page at a time, while the first shows, each
-		// page going after the last, and into the queue played from them.
-		for token != "" && n < ytm.PlaylistLimit {
-			var more []ytm.Track
-			if more, token, err = playlistMore(token); err != nil {
-				break
-			}
-			n += len(more)
-			a.post(func() {
-				if a.playlists[id] != pl {
-					return // edited or loaded again since
-				}
-				from := pl.Tracks
-				pl.Tracks = append(slices.Clip(from), more...)
-				pl.TrackCount = max(pl.TrackCount, len(pl.Tracks))
-				if a.pl.PlaylistID() == id {
-					a.pl.Extend(from, more)
-				}
-			})
+		a.playlistRest(id, pl, token, n)
+	}()
+}
+
+// playlistRest loads the rest of pl, the playlist id, from token on, n songs
+// in. It comes a page at a time, while the first shows, each page going
+// after the last, and into the queue played from them.
+func (a *app) playlistRest(id string, pl *ytm.Playlist, token string, n int) {
+	for token != "" && n < ytm.PlaylistLimit {
+		var next string
+		more, err := ytm.Patiently(context.Background(), func() (more []ytm.Track, err error) {
+			more, next, err = playlistMore(token)
+			return more, err
+		})
+		if err != nil {
+			break
 		}
+		token = next
+		n += len(more)
 		a.post(func() {
-			if a.playlists[id] == pl {
-				delete(a.loadingPl, id)
+			if a.playlists[id] != pl {
+				return // edited or loaded again since
+			}
+			from := pl.Tracks
+			pl.Tracks = append(slices.Clip(from), more...)
+			pl.TrackCount = max(pl.TrackCount, len(pl.Tracks))
+			if a.pl.PlaylistID() == id {
+				a.pl.Extend(from, more)
 			}
 		})
-	}()
+	}
+	a.post(func() {
+		if a.playlists[id] != pl {
+			return
+		}
+		delete(a.loadingPl, id)
+		if token != "" && n < ytm.PlaylistLimit {
+			if a.plRest == nil {
+				a.plRest = map[string]string{}
+			}
+			a.plRest[id] = token
+		}
+	})
+}
+
+// retryPlaylistRest loads the rest of the playlist id, which failed.
+func (a *app) retryPlaylistRest(id string) {
+	pl, token := a.playlists[id], a.plRest[id]
+	if pl == nil || token == "" || a.loadingPl[id] {
+		return
+	}
+	delete(a.plRest, id)
+	a.loadingPl[id] = true
+	go a.playlistRest(id, pl, token, len(pl.Tracks))
 }
 
 // playlistStart and playlistMore fetch a playlist a page at a time: tests

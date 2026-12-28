@@ -13,6 +13,7 @@ import (
 
 	"ytb-music/internal/lyrics"
 	"ytb-music/internal/speech"
+	"ytb-music/internal/ytm"
 	"ytb-music/locales"
 )
 
@@ -56,9 +57,12 @@ type captionState struct {
 	program string      // the episode the transcript is of, 0 for none
 	tr      *transcript // nil while it loads
 	lines   []lyrics.Line
-	work    *captionWork  // the transcription running, or nil
-	failed  string        // the episode the transcription failed for
-	saved   time.Duration // how far the transcript on disk is written down
+	work    *captionWork // the transcription running, or nil
+	failed  string       // the episode the transcription failed for
+	// failedOn is what the episode streamed as it failed: once its sound
+	// loads again, as after the network broke it off, so may this.
+	failedOn *ytm.Stream
+	saved    time.Duration // how far the transcript on disk is written down
 }
 
 // modelState is the model's: whether it is installed, or downloading.
@@ -85,6 +89,7 @@ type span [2]time.Duration
 // episode's end, written down as far as at.
 type captionWork struct {
 	program     string
+	stream      *ytm.Stream // what the episode streamed as it began
 	from, until time.Duration
 	at          time.Duration
 	cancel      context.CancelFunc
@@ -230,7 +235,7 @@ func (a *app) syncCaptions() {
 			a.loadTranscript(program)
 		}
 	}
-	if program == "" || !a.captionsOn() || cs.failed == program {
+	if program == "" || !a.captionsOn() || a.captionsFailed() {
 		a.stopCaptions()
 		return
 	}
@@ -298,7 +303,7 @@ func (a *app) transcribe(program string, from, until time.Duration) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &captionWork{program: program, from: from, until: until, at: from, cancel: cancel}
+	w := &captionWork{program: program, stream: a.pl.Stream(), from: from, until: until, at: from, cancel: cancel}
 	a.captions.work = w
 	go func() {
 		defer src.Close()
@@ -347,6 +352,19 @@ func (a *app) captionHeard(w *captionWork, at time.Duration) {
 	}
 }
 
+// captionsFailed reports whether the transcription of the episode playing
+// failed, with nothing changed since to try again for.
+func (a *app) captionsFailed() bool {
+	cs := &a.captions
+	return cs.failed != "" && cs.failed == cs.program && cs.failedOn == a.pl.Stream()
+}
+
+// retryCaptions writes down the episode playing again, after it failed.
+func (a *app) retryCaptions() {
+	a.captions.failed, a.captions.failedOn = "", nil
+	a.syncCaptions()
+}
+
 // captionDone ends w: all it was to write down is, unless it was stopped
 // or failed. Then the next of what is not written down follows.
 func (a *app) captionDone(w *captionWork, err error, stopped bool) {
@@ -358,8 +376,9 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 		return
 	}
 	if err != nil {
-		cs.failed = w.program
+		cs.failed, cs.failedOn = w.program, w.stream
 		a.saveTranscript()
+		a.syncCaptions()
 		return
 	}
 	to := w.until

@@ -273,6 +273,15 @@ func (a *app) playlistPage(c *ui.Context) {
 		foot = append(foot, func(c *ui.Context) {
 			ui.Text(c, locales.LoadingSongs()).FontSize(12).TextColor(a.pal.muted).Padding(16, 0)
 		})
+	} else if a.plRest[id] != "" {
+		foot = append(foot, func(c *ui.Context) {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(16, 0).Children(func() {
+				ui.Text(c, locales.PlaylistRestFailed()).FontSize(12).TextColor(a.pal.muted)
+				if ui.Button(c.Key("retry-rest"), locales.Retry()).Clicked() {
+					a.retryPlaylistRest(id)
+				}
+			})
+		})
 	}
 	a.trackRows(c, pl.Tracks, true, func(c *ui.Context) { a.playlistHeader(c, pl) }, foot...)
 }

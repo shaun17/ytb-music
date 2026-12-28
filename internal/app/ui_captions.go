@@ -41,8 +41,8 @@ func (a *app) captionsPane(c *ui.Context, tr *ytm.Track, h float32) {
 		switch {
 		case cs.program != tr.ProgramID:
 			a.captionsNote(c, locales.CaptionsWriting(), "", nil)
-		case cs.failed == cs.program:
-			a.captionsNote(c, locales.CaptionsFailed(), "", nil)
+		case a.captionsFailed():
+			a.captionsNote(c, locales.CaptionsFailed(), locales.Retry(), a.retryCaptions)
 		case a.captionsWritten():
 			a.captionsNote(c, locales.CaptionsNoSpeech(), "", nil)
 		default:

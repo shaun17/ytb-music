@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -128,7 +129,11 @@ func (a *app) setSaved(pl ytm.Playlist, save bool, at int) int {
 // loadMine loads the playlists the listener uid made and saved.
 func (a *app) loadMine(uid string) {
 	go func() {
-		made, saved, err := ytm.UserPlaylists(uid)
+		var saved []ytm.Playlist
+		made, err := ytm.Patiently(context.Background(), func() (made []ytm.Playlist, err error) {
+			made, saved, err = ytm.UserPlaylists(uid)
+			return made, err
+		})
 		a.post(func() {
 			if err == nil && a.profile != nil && a.profile.UserID == uid {
 				a.mine, a.saved = made, saved

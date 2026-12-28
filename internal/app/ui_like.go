@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"math"
 	"time"
 
@@ -24,7 +25,7 @@ var (
 // loadLiked loads the listener's liked songs.
 func (a *app) loadLiked(uid string) {
 	go func() {
-		ids, err := ytm.LikedIDs(uid)
+		ids, err := ytm.Patiently(context.Background(), func() ([]string, error) { return ytm.LikedIDs(uid) })
 		a.post(func() {
 			if err != nil || a.profile == nil || a.profile.UserID != uid {
 				return

@@ -22,6 +22,10 @@ var (
 	// ErrUnavailable is what a song gives that doesn't stream: taken
 	// down, private, or kept from the listener's country.
 	ErrUnavailable = errors.New("this song isn't available to stream")
+	// ErrTryAgain is what asking for a song gives when YouTube does not
+	// say how the song is: out of reach, failing, or asking whether the
+	// listener is a bot.
+	ErrTryAgain = errors.New("YouTube doesn't answer for now")
 	// ErrSignIn is what needs an account gives, until the app signs in.
 	ErrSignIn = errors.New("this needs a YouTube account")
 	// ErrUnsupported is what YouTube Music has no counterpart for.

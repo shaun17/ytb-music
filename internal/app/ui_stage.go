@@ -100,12 +100,16 @@ func (a *app) stage(c *ui.Context, tr *ytm.Track, accent ui.Color, w, h float32)
 	box := ui.Box(c.Key("stage")).Grow(1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
 	// gone under it (ui_quiet.go).
-	dim, quiet := a.quietShown(c, box, tr, lines, loaded)
+	dim, quiet := a.quietShown(c, box, tr, lines, loaded && !pl.LyricsFailed())
 	if len(lines) == 0 {
 		box.Children(func() {
 			quietUnder(ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center(), dim).Children(func() {
 				if !loaded {
 					stageSkeleton(c, npShimmer(c), f, w)
+					return
+				}
+				if pl.LyricsFailed() {
+					a.lyricsFailed(c)
 					return
 				}
 				ui.Text(c, locales.LyricsInstrumental()).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))

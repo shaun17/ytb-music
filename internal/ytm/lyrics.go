@@ -1,6 +1,7 @@
 package ytm
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
 	"net/url"
@@ -58,8 +59,9 @@ func Lyrics(t *Track) (lrc, translation, yrc string, err error) {
 		return "", "", "", lerr
 	}
 	r := <-yt
-	if r.lrc == "" && r.err != nil && lerr != nil {
-		return "", "", "", lerr
+	if r.lrc == "" {
+		// None, unless one of them could not say.
+		return "", "", "", cmp.Or(lerr, r.err)
 	}
 	return r.lrc, "", "", nil
 }

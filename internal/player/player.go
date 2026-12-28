@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"math"
 	"math/rand/v2"
@@ -37,6 +38,11 @@ type Player struct {
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
+	// Log, if set, is told of songs that broke off or did not load, and
+	// why, from any goroutine.
+	Log func(format string, args ...any)
+	// Skipped, if set, is told of a track passed over, as it cannot play.
+	Skipped func(t ytm.Track)
 
 	playlistID string
 	selection  uint64
@@ -50,10 +56,13 @@ type Player struct {
 	// A radio goes on with the tracks its feed gives, as the queue nears
 	// its end, for as long as nothing else is played.
 	radio    string
-	feed     func(got func([]ytm.Track))
+	feed     func(got func([]ytm.Track, error))
 	radioGen int  // counts radios, to drop what an old one gives
 	feeding  bool // the feed is asked
 	awaiting bool // at the queue's end, for what the feed gives
+	// feedFailed says the radio stopped at its queue's end as its feed
+	// could not be reached: playing asks it again.
+	feedFailed bool
 
 	track   *ytm.Track
 	out     *audio.Player
@@ -64,11 +73,22 @@ type Player struct {
 	loading bool
 	playing bool // what the listener wants: false while paused
 	err     string
-	gen     int // counts loads, to drop the results of stale ones
+	// cancel ends the load of the sound of the current track, or tells it
+	// that it is stale.
+	cancel context.CancelFunc
+	// Where the track's sound last broke off, and how many times it has
+	// about there.
+	brokeAt time.Duration
+	breaks  int
 
 	lyrics       []lyrics.Line
 	plainLyrics  []string // lyrics without times, when no timed ones are found
 	lyricsLoaded bool
+	lyricsFailed bool
+	// onTrack ends, by leave, once another track loads: what loads beside
+	// the sound, as the lyrics, is for this one.
+	onTrack context.Context
+	leave   context.CancelFunc
 
 	// pending holds a seek asked for while the track loads.
 	pending time.Duration
@@ -138,6 +158,10 @@ func (p *Player) announce(t *ytm.Track, artwork []byte) {
 }
 
 func (p *Player) ended() {
+	if err := p.brokeOff(); err != nil {
+		p.resume(err)
+		return
+	}
 	if p.repeat == RepeatOne {
 		p.out.Seek(0)
 		p.out.Play()
@@ -153,6 +177,59 @@ func (p *Player) ended() {
 		return
 	}
 	p.next()
+}
+
+// brokeOff returns what broke off the track's download, if its sound ended
+// for that, short of the track's end.
+func (p *Player) brokeOff() error {
+	if p.stream == nil || p.out.Duration()-p.Position() < time.Second {
+		return nil
+	}
+	dl, _ := p.stream.source()
+	return dl.failure()
+}
+
+// maxBreaks is how many times a track may break off at about the same
+// place, before it stops there.
+const maxBreaks = 3
+
+// resume loads the current track's sound again, to go on from where err
+// broke it off, rather than to the next track, as if it had ended.
+func (p *Player) resume(err error) {
+	at := p.Position()
+	p.logf("%s broke off at %v: %s", p.track.ID, at.Round(time.Millisecond), reason(err))
+	if (at - p.brokeAt).Abs() > 5*time.Second {
+		p.breaks = 0
+	}
+	p.brokeAt = at
+	p.breaks++
+	p.stop()
+	p.pending = at
+	forgetStream(p.track.ID)
+	if p.breaks > maxBreaks {
+		p.halt(err)
+		return
+	}
+	p.loadSound(0)
+	p.sync()
+}
+
+// halt stops at the current track, which err keeps from loading: playing
+// loads it again, from where it was.
+func (p *Player) halt(err error) {
+	p.logf("%s stopped at %v: %s", p.track.ID, p.pending.Round(time.Millisecond), reason(err))
+	p.playing = false
+	p.err = locales.SongUnavailable()
+	if passing(err) {
+		p.err = locales.ConnectionTrouble()
+	}
+	p.sync()
+}
+
+func (p *Player) logf(format string, args ...any) {
+	if p.Log != nil {
+		p.Log(format, args...)
+	}
 }
 
 // PlayQueue replaces the queue with tracks and plays the one at start.
@@ -200,7 +277,7 @@ func (p *Player) PlayPlaylist(id string, tracks []ytm.Track, start int) {
 // PlayRadio plays tracks in their order, then goes on with those feed
 // gives as the queue nears its end, until something else is played. The
 // radio's name says which it is. feed calls got on the main thread.
-func (p *Player) PlayRadio(name string, tracks []ytm.Track, feed func(got func([]ytm.Track))) {
+func (p *Player) PlayRadio(name string, tracks []ytm.Track, feed func(got func([]ytm.Track, error))) {
 	if len(tracks) == 0 {
 		return
 	}
@@ -214,7 +291,7 @@ func (p *Player) PlayRadio(name string, tracks []ytm.Track, feed func(got func([
 // RadioFrom makes the track playing the first of a radio's queue, which
 // goes on with tracks, then with those feed gives: without starting it
 // over.
-func (p *Player) RadioFrom(name string, tracks []ytm.Track, feed func(got func([]ytm.Track))) {
+func (p *Player) RadioFrom(name string, tracks []ytm.Track, feed func(got func([]ytm.Track, error))) {
 	if p.track == nil {
 		return
 	}
@@ -225,7 +302,7 @@ func (p *Player) RadioFrom(name string, tracks []ytm.Track, feed func(got func([
 
 // AttachRadio makes the queue the radio name's, which feed goes on with,
 // as after restoring a session that played it.
-func (p *Player) AttachRadio(name string, feed func(got func([]ytm.Track))) {
+func (p *Player) AttachRadio(name string, feed func(got func([]ytm.Track, error))) {
 	p.BeginSelection()
 	p.playlistID = ""
 	p.endRadio()
@@ -260,7 +337,7 @@ func (p *Player) EndRadio() {
 
 func (p *Player) endRadio() {
 	p.radioGen++
-	p.radio, p.feed, p.feeding, p.awaiting = "", nil, false, false
+	p.radio, p.feed, p.feeding, p.awaiting, p.feedFailed = "", nil, false, false, false
 }
 
 // Radio returns the name of the radio playing, or "".
@@ -273,7 +350,7 @@ func (p *Player) refill() {
 	}
 	p.feeding = true
 	gen := p.radioGen
-	p.feed(func(more []ytm.Track) {
+	p.feed(func(more []ytm.Track, err error) {
 		if gen != p.radioGen {
 			return
 		}
@@ -288,6 +365,10 @@ func (p *Player) refill() {
 			// The radio has nothing more: it stops at its end.
 			p.awaiting, p.playing = false, false
 			p.err = locales.RadioEnded()
+			if err != nil && passing(err) {
+				p.logf("radio %s did not go on: %s", p.radio, reason(err))
+				p.err, p.feedFailed = locales.ConnectionTrouble(), true
+			}
 			p.sync()
 		}
 	})
@@ -295,7 +376,7 @@ func (p *Player) refill() {
 
 // awaitFeed waits at the end of a radio's queue for what its feed gives.
 func (p *Player) awaitFeed() {
-	p.awaiting = true
+	p.awaiting, p.feedFailed = true, false
 	p.refill()
 }
 
@@ -376,8 +457,11 @@ func (p *Player) Queue() []ytm.Track { return p.queue }
 // Playing reports what the listener wants: false while paused.
 func (p *Player) Playing() bool { return p.playing }
 
-// Loading reports whether the current track is still loading.
-func (p *Player) Loading() bool { return p.loading || p.awaiting }
+// Loading reports whether the current track is still loading, or has run
+// out of what came in of it.
+func (p *Player) Loading() bool {
+	return p.loading || p.awaiting || p.playing && p.stream != nil && p.stream.starved()
+}
 
 // Ready reports whether the current track has loaded, to play.
 func (p *Player) Ready() bool { return p.out != nil }
@@ -397,6 +481,10 @@ func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoade
 // PlainLyrics returns the current track's lyrics without times, when it
 // has no timed ones.
 func (p *Player) PlainLyrics() []string { return p.plainLyrics }
+
+// LyricsFailed reports whether the current track's lyrics did not load,
+// rather than there being none.
+func (p *Player) LyricsFailed() bool { return p.lyricsFailed }
 
 // Downloaded returns the share of the current track downloaded so far, or
 // false before it has started to.
@@ -486,6 +574,12 @@ func (p *Player) Jump(i int) {
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
 	p.BeginSelection()
+	if p.feedFailed && !p.playing {
+		p.playing, p.err = true, ""
+		p.awaitFeed()
+		p.sync()
+		return
+	}
 	if p.out == nil {
 		switch {
 		case p.loading:
@@ -531,6 +625,7 @@ const seekGap = 30 * time.Millisecond
 // which the audio player fades over a few milliseconds, rather than
 // cutting from one sound to the other with a click.
 func (p *Player) Seek(t time.Duration) {
+	p.feedFailed = false // it plays this track again, from t
 	if p.out == nil {
 		p.pending = t
 		return
@@ -623,6 +718,11 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	if p.cancel != nil {
+		p.cancel()
+		p.cancel = nil
+	}
+	p.loading = false
 	if out := p.out; out != nil {
 		// Paused first, it fades out over a few milliseconds, rather than
 		// stopping with a click.
@@ -643,67 +743,103 @@ func (p *Player) load(at int) {
 // skipping those that cannot play: skipped of them so far.
 func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	p.stop()
-	p.gen++
-	gen := p.gen
+	if p.leave != nil {
+		p.leave()
+	}
+	p.onTrack, p.leave = context.WithCancel(context.Background())
+	ctx := p.onTrack
 	p.at = at
 	t := p.queue[p.order[at]]
 	p.track = &t
-	p.loading, p.playing, p.err = true, play, ""
-	p.awaiting = false
-	p.lyrics, p.plainLyrics, p.lyricsLoaded = nil, nil, false
+	p.playing = play
+	p.awaiting, p.feedFailed = false, false
+	p.brokeAt, p.breaks = 0, 0
 	p.pending = from
 	p.announce(&t, nil)
 	p.refill()
-
+	p.loadSound(skipped)
+	p.LoadLyrics()
+	if t.Album.PicURL == "" {
+		return
+	}
 	go func() {
-		cover, err := ytm.Fetch(ytm.Sized(t.Album.PicURL, 600))
+		cover, err := ytm.Patiently(ctx, func() ([]byte, error) { return ytm.Fetch(ytm.Sized(t.Album.PicURL, 600)) })
 		if err == nil {
 			p.post(func() {
-				if gen == p.gen {
+				if ctx.Err() == nil {
 					p.announce(&t, cover)
 				}
 			})
 		}
 	}()
+}
 
+// fetchLyrics finds a track's lyrics; tests replace it.
+var fetchLyrics = ytm.Lyrics
+
+// LoadLyrics loads the current track's lyrics, as it does when the track
+// loads, or again once they failed.
+func (p *Player) LoadLyrics() {
+	if p.track == nil {
+		return
+	}
+	if p.onTrack == nil {
+		p.onTrack, p.leave = context.WithCancel(context.Background())
+	}
+	ctx, t := p.onTrack, *p.track
+	p.lyrics, p.plainLyrics, p.lyricsLoaded, p.lyricsFailed = nil, nil, false, false
 	go func() {
-		lrc, trans, yrc, err := ytm.Lyrics(&t)
+		type found struct{ lrc, trans, yrc string }
+		l, err := ytm.Patiently(ctx, func() (l found, err error) {
+			l.lrc, l.trans, l.yrc, err = fetchLyrics(&t)
+			return l, err
+		})
 		var lines []lyrics.Line
 		var plain []string
 		if err == nil {
-			lines = lyrics.Build(lrc, trans, yrc)
+			lines = lyrics.Build(l.lrc, l.trans, l.yrc)
 			if len(lines) == 0 {
-				plain = lyrics.Plain(lrc)
+				plain = lyrics.Plain(l.lrc)
 			}
 		}
 		p.post(func() {
-			if gen == p.gen {
+			if ctx.Err() == nil {
 				p.lyrics, p.plainLyrics = lines, plain
-				p.lyricsLoaded = true
+				p.lyricsLoaded, p.lyricsFailed = true, err != nil
 			}
 		})
 	}()
+}
+
+// loadSound loads the current track's sound, to go on from pending. It
+// waits out trouble with the network, or stops there; a track that cannot
+// play it skips, skipped of them so far.
+func (p *Player) loadSound(skipped int) {
+	ctx, cancel := context.WithCancel(context.Background())
+	p.cancel = cancel
+	p.loading, p.err = true, ""
+	at, t := p.at, *p.track
 	go func() {
 		level := "standard"
 		if p.Quality != nil {
 			level = p.Quality()
 		}
-		info, s, err := p.open(t, level)
+		info, s, err := p.openPatiently(ctx, t, level)
 		p.post(func() {
-			if gen != p.gen {
+			if ctx.Err() != nil {
 				if s != nil {
 					s.Close()
 				}
 				return
 			}
 			p.loading = false
+			if err != nil && passing(err) {
+				p.halt(err)
+				return
+			}
 			if err != nil {
-				p.err = err.Error()
-				switch {
-				case err != ytm.ErrUnavailable:
-				default:
-					p.err = locales.SongUnavailable()
-				}
+				p.logf("%s cannot play: %s", t.ID, reason(err))
+				p.err = locales.SongUnavailable()
 				// Skip what cannot play, unless nothing in the queue can.
 				if skipped+1 < len(p.order) {
 					next := at + 1
@@ -711,6 +847,9 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 						next = 0
 					}
 					p.loadSkipping(next, skipped+1, p.playing, 0)
+					if p.Skipped != nil {
+						p.Skipped(t)
+					}
 				} else {
 					p.playing = false
 					p.sync()
@@ -719,7 +858,8 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			}
 			p.stream, p.info = s, info
 			p.gain = normGain(info)
-			p.out = audio.NewPlayer(s)
+			out := audio.NewPlayer(s)
+			p.out = out
 			// From its middle, as a session picked up again, it fades in.
 			level := 1.0
 			if p.pending > 0 {
@@ -729,7 +869,7 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 			p.applyGain()
 			p.out.OnEnd(func() {
 				p.post(func() {
-					if gen == p.gen {
+					if p.out == out {
 						p.ended()
 					}
 				})
@@ -747,9 +887,28 @@ func (p *Player) loadSkipping(at, skipped int, play bool, from time.Duration) {
 	}()
 }
 
+// openPatiently opens track t's audio as open does, trying again while the
+// network is in trouble, until patience runs out or ctx ends.
+func (p *Player) openPatiently(ctx context.Context, t ytm.Track, level string) (*ytm.Stream, stream, error) {
+	start := time.Now()
+	for try := 0; ; try++ {
+		info, s, err := p.open(ctx, t, level)
+		if err == nil || !passing(err) || time.Since(start) > patience || !pause(ctx, try) {
+			return info, s, err
+		}
+		p.logf("%s did not load, trying again: %s", t.ID, reason(err))
+		forgetStream(t.ID)
+	}
+}
+
 // open opens track t's audio at level: kept in the cache, or else
-// streamed into it, and kept once it has all come in.
-func (p *Player) open(t ytm.Track, level string) (*ytm.Stream, stream, error) {
+// streamed into it, and kept once it has all come in. It gives up once ctx
+// ends.
+func (p *Player) open(ctx context.Context, t ytm.Track, level string) (*ytm.Stream, stream, error) {
+	openStream := func(dl *download) (stream, error) {
+		defer context.AfterFunc(ctx, dl.Close)()
+		return openStream(dl, t.Duration)
+	}
 	dl, info, ok := p.Cache.lookup(t.ID, level)
 	if !ok {
 		var err error
@@ -759,7 +918,7 @@ func (p *Player) open(t ytm.Track, level string) (*ytm.Stream, stream, error) {
 		}
 		dl = p.Cache.download(t.ID, info)
 	}
-	s, err := openStream(dl, t.Duration)
+	s, err := openStream(dl)
 	if err != nil && !ok && info.Level != "standard" {
 		// A better stream that won't open, its URL unscrambled wrong as
 		// YouTube changed its player, gives way to the standard one.
@@ -768,7 +927,7 @@ func (p *Player) open(t ytm.Track, level string) (*ytm.Stream, stream, error) {
 			return nil, nil, err
 		}
 		dl = p.Cache.download(t.ID, info)
-		s, err = openStream(dl, t.Duration)
+		s, err = openStream(dl)
 	}
 	if err != nil {
 		dl.Close()
@@ -777,8 +936,12 @@ func (p *Player) open(t ytm.Track, level string) (*ytm.Stream, stream, error) {
 	return info, s, nil
 }
 
-// songURL finds where a song streams; tests replace it.
-var songURL = ytm.SongURL
+// songURL finds where a song streams, and forgetStream has it look again
+// rather than remember; tests replace them.
+var (
+	songURL      = ytm.SongURL
+	forgetStream = ytm.ForgetStream
+)
 
 // Swap plays t in place of the track playing, from where that one is, as
 // the music video of a song, whose sound plays instead.
